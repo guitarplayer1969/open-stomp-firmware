@@ -112,7 +112,7 @@ static void pp_end(void);
 #define MICON() (MG && KO(UI_KO_ICON))           /* Home shows the menu icon */
 static int NG, sgrp = -1, ssel, stop, sedit;   /* sgrp -1: the group list; stop: the first row shown */
 static int (*INFO)(int i, char *label, char *value);
-static struct ui_prefs PF = {0, 0, 1, 1, 0, 30, 1, 1, 0, 0, 1, {0, 1}, 0, 0, 0, 0, 0, 0, 0};
+static struct ui_prefs PF = {0, 0, 1, 1, 0, 30, 1, 1, 0, 0, 1, {0, 1}, 0, 0, 0, 0, 0, 0, 0, 0, 0};
 static void (*scene_go)(int c);
 static struct ui_looper LPU;                               /* v45 */
 static struct ui_drums DRU;                                /* v51 */
@@ -156,7 +156,8 @@ static void fmt_value(char *o, const struct ui_param *p, float v)
     switch (p->fmt) {
     case UI_TENTH: { int t = iround(v * 100.0f); o = put_u(o, (uint32_t)(t / 10)); *o++ = '.'; put_u(o, (uint32_t)(t % 10)); break; }
     case UI_PCT:   o = put_u(o, (uint32_t)iround(v * 100.0f)); put(o, "%"); break;
-    case UI_DB:    o = put_i(o, iround(v)); put(o, " dB"); break;
+    case UI_DB: o = put_i(o, iround(v)); put(o, " dB"); break;
+    case UI_METER: { int mv = iround(v) - (v >= 500 ? 1000 : 0); if (mv <= -30) o = put(o, "---"); else o = put_i(o, mv); put(o, " dB"); break; }   /* (b91: no signal: ---) */
     case UI_MS:    o = put_u(o, (uint32_t)iround(v)); put(o, " ms"); break;
     case UI_HZ:
         if (v < 9.95f) { int t = iround(v * 10.0f); o = put_u(o, (uint32_t)(t / 10)); *o++ = '.'; o = put_u(o, (uint32_t)(t % 10)); put(o, " Hz"); }
@@ -164,6 +165,7 @@ static void fmt_value(char *o, const struct ui_param *p, float v)
         else { int t = iround(v / 100.0f); o = put_u(o, (uint32_t)(t / 10)); *o++ = '.'; o = put_u(o, (uint32_t)(t % 10)); put(o, " kHz"); }
         break;
     case UI_ONOFF: put(o, v > 0.5f ? "On" : "Off"); break;
+    case UI_SECS:  put(o, p->label ? p->label(iround(v * 100.0f)) : "?"); break;   /* seconds: the app's label, from the knob in % */
     case UI_CENT:  o = put_u(o, (uint32_t)iround(v < 0 ? 0 : v)); put(o, " cents"); break;
     case UI_SEMI:  o = put_i(o, iround(v)); put(o, " st"); break;
     case UI_NUM: {                                         /* v77: 0.25, 2.50, 12.5, 440 */
@@ -175,6 +177,7 @@ static void fmt_value(char *o, const struct ui_param *p, float v)
         *o = 0;
         break;
     }
+    case UI_BPM:   { int t = iround(v); if (t < 40) put(o, "Not set"); else put(put_i(o, t), " BPM"); break; }   /* b93: the preset's tempo */
     case UI_Q: {                                           /* 0.71, 1.4, 12.0 */
         int t = iround(v * 100.0f);
         if (t < 100) { *o++ = '0'; *o++ = '.'; two(o, t); }
@@ -189,7 +192,7 @@ static void fmt_value(char *o, const struct ui_param *p, float v)
         ui_label_p = p;
         const char *l = p->label ? p->label(iround(v)) : "?";
         int i = 0;
-        for (; l[i] && i < 31; i++) o[i] = l[i];
+        for (; l[i] && l[i] != '\t' && i < 31; i++) o[i] = l[i];   /* (a tab: the rest is a small note, in a list's rows) */
         o[i] = 0;
         break;
     }
@@ -423,6 +426,9 @@ static void status_left(char *o)
     if (page >= 0 || (mode && mode != MODE_MOVE)) { o += 2; *o++ = ' '; *o++ = ' '; fit(o, nm, F_SMALL, 120); }
 }
 static int st_menu(void) { return MICON() && !mode && page < 0 ? 1 + (on_preset == 5) : 0; }   /* v62c: 2 the knob's on it */
+static void draw_meter(void);
+static int m_x;
+static void meter_bar(int x0, int y, int w, int h, int db, int clip, int marks);
 static void draw_status(void)
 {
     char left[48], b[16];
@@ -435,7 +441,12 @@ static void draw_status(void)
         for (int k = 0; k < 3; k++) lcd_fill(8, 4 + k * 5, 12, 2, sm == 2 ? BG : TEXT);
         x0 = 32;
     }
-    int x = text(x0, 1, left, DIM, BG, F_SMALL);
+    int home_n = !(page >= 0 || (mode && mode != MODE_MOVE));                  /* b85: Home: just the preset number: bigger, brighter, bolder */
+    int x;
+    if (home_n) x = x0 - 22;                                /* b86: Home: the number is in front of the name; the meter starts here */
+    else x = text(x0, 1, left, DIM, BG, F_SMALL);
+    m_x = home_n ? x + 22 : 0;
+    if (home_n) draw_meter();
     if (edited && PF.edited_word) x = text(x + 8, 1, "Edited", ACCENT, BG, F_SMALL);
     else if (edited && (page >= 0 || mode)) x = text(x + 1, 1, "*", ACCENT, BG, F_SMALL);   /* v60g (Home: by the big name) */
     int xr = 312;
@@ -513,8 +524,9 @@ static int fs_text(int s, char *num, char *name, int *on)
         return 0;
     }
     if (a >= UI_FS_SCENE_PREV(NB) && a < UI_FS_SCENE_1(NB) + UI_SCENES) {   /* scenes: the one it goes to */
-        int cur = PF.scene ? PF.scene - 1 : 0, to = a == UI_FS_SCENE_PREV(NB) ? (cur + UI_SCENES - 1) % UI_SCENES
-                : a == UI_FS_SCENE_NEXT(NB) ? (cur + 1) % UI_SCENES : a - UI_FS_SCENE_1(NB);
+        int cur = PF.scene ? PF.scene - 1 : 0, n = PF.scn_n >= 1 && PF.scn_n <= UI_SCENES ? PF.scn_n : UI_SCENES;
+        int to = a == UI_FS_SCENE_PREV(NB) ? (cur >= n ? n - 1 : (cur + n - 1) % n)       /* (b84: within the scenes in use) */
+                : a == UI_FS_SCENE_NEXT(NB) ? (cur >= n ? 0 : (cur + 1) % n) : a - UI_FS_SCENE_1(NB);
         put(name, "Scene");
         put_u(num, (uint32_t)to + 1);
         if (a >= UI_FS_SCENE_1(NB)) { *on = to == cur; return 2; }
@@ -535,6 +547,19 @@ static int fs_text(int s, char *num, char *name, int *on)
 }
 static int any_preset(void) { if (P) for (int i = 0; i < P->count; i++) if (P->name(i)) return 1; return 0; }
 static int bar_hint(void) { return KO(UI_KO_ON) && !mode && page < 0 && (on_preset == 4 || on_preset == 5) ? on_preset : 0; }
+static void draw_tap(int side)                             /* a Tap tempo footswitch's bar text: "Tap", the beat's dot, the tempo (big) */
+{
+    char b[4];
+    b[0] = 0;
+    if (PF.bpm) put_u(b, PF.bpm < 999 ? PF.bpm : 999);
+    int nw = lcd_text_width(b, F_TITLE), tw = lcd_text_width("Tap", F_BODY), w = tw + 10 + 12 + 8 + nw;
+    int x = side ? LCD_W - 26 - w : 26;
+    x = text(x, BAR_Y + 2, "Tap", TEXT, PANEL, F_BODY) + 10;
+    rbox(x, BAR_Y + 7, 12, 12, 6, PF.beat ? ACCENT : TRACK, PANEL);
+    text(x + 20, BAR_Y - 1, b, PF.bpm ? TEXT : DIM, PANEL, F_TITLE);
+    lcd_fill(x + 20, BAR_Y - 1, nw, 1, BG);                /* (the big digits are 3 px taller than the bar: its edge back) */
+    lcd_fill(x + 20, BAR_Y + BAR_H, nw, 3, BG);
+}
 static void draw_bar(void)
 {
     lcd_fill(0, BAR_Y, LCD_W, BAR_H + 4, BG);
@@ -581,6 +606,7 @@ static void draw_bar(void)
     }
     for (int side = 0; side < 2; side++) {
         char n[4], t[36];
+        if (PF.fs[side] == 2 + NB) { chev(side ? LCD_W - 20 : 14, BAR_Y + 8, side ? 1 : -1, DIM); draw_tap(side); continue; }
         int on, k = fs_text(side, n, t, &on);
         const char *st = on ? "On" : "Off";
         uint16_t nc = DIM;
@@ -612,6 +638,7 @@ static uint32_t bar_hash(void)
         int on, k = fs_text(side, n, t, &on);
         h = hs(hs(hu(h, (uint32_t)k | (uint32_t)on << 4), n), t);
     }
+    if (PF.fs[0] == 2 + NB || PF.fs[1] == 2 + NB) h = hu(h, PF.beat);     /* (the Tap footswitch's dot) */
     h = hu(h, (uint32_t)msg_ticks > 0);
     if (msg_ticks) h = hs(h, msg);
     if (mode == MODE_MOVE) h = hu(hu(h, 0xAB), (uint32_t)posof(sel) | (uint32_t)sel << 8);
@@ -661,21 +688,27 @@ static void draw_pname(void)
             if (on_preset == 3) rbox(x0 - 4, y0 - 4, UI_SCENES * 17 + 5, 28, 6, ACCENT, BG), rbox(x0 - 2, y0 - 2, UI_SCENES * 17 + 1, 24, 5, BG, ACCENT);
             else rbox(x0, NAME_Y + NAME_H + 2, UI_SCENES * 17 - 3, 3, 1, ACCENT, BG);
         }
+        int sn = PF.scn_n >= 1 && PF.scn_n <= UI_SCENES ? PF.scn_n : UI_SCENES;   /* b85: the scenes in use; the rest dimmed */
         for (int c = 0; c < UI_SCENES; c++) {
-            int in = c + 1 == PF.scene;
+            int in = c + 1 == PF.scene, off = c >= sn;
             char d[2] = {(char)('1' + c), 0};
-            uint16_t bg = in ? ACCENT : PANEL;
-            rbox(x0 + c * 17, y0, 14, 20, 3, bg, BG);
-            text(x0 + c * 17 + (14 - lcd_text_width(d, F_SMALL)) / 2, y0 + (20 - F_SMALL->height) / 2, d,
-                 in ? BG : DIM, bg, F_SMALL);
+            uint16_t bg = in ? ACCENT : off ? BG : PANEL;
+            const struct lcd_font *tf = in ? F_BODY : F_SMALL;                   /* (the scene in use: bigger, yellow) */
+            if (in) rbox(x0 + c * 17 - 1, y0 - 3, 16, 26, 3, bg, BG);
+            else rbox(x0 + c * 17, y0, 14, 20, 3, bg, BG);
+            text(x0 + c * 17 + (14 - lcd_text_width(d, tf)) / 2, y0 + (20 - tf->height) / 2, d, in ? BG : off ? TRACK : DIM, bg, tf);
         }
     }
+    char num[4] = {0};                                     /* b86: the preset number, in front of the name on the same line */
+    if (cur >= 0) two(num, cur + 1);
     const struct lcd_font *f = PF.name_size == 2 ? F_TITLE : PF.name_size == 1 ? F_BIG : F_HUGE;
-    if (f == F_HUGE && lcd_text_width(nm, f) > w) f = F_BIG;   /* too long: smaller sizes, then cut */
-    if (f == F_BIG && lcd_text_width(nm, f) > w) f = F_TITLE;
-    fit(t, nm, f, w);
+    #define NUMW(ff) (cur >= 0 ? lcd_text_width(num, ff) + (ff)->height / 3 : 0)
+    if (f == F_HUGE && NUMW(f) + lcd_text_width(nm, f) > w) f = F_BIG;   /* too long: smaller sizes, then cut */
+    if (f == F_BIG && NUMW(f) + lcd_text_width(nm, f) > w) f = F_TITLE;
     int y = NAME_Y + (NAME_H - f->height) / 2;
     int nx = 12;                                           /* (v62c: the menu icon is in the status bar) */
+    if (cur >= 0) nx = text(nx, y, num, DIM, BG, f) + f->height / 3;
+    fit(t, nm, f, w - (nx - 12));
     tw = text(nx, y, t, cur >= 0 ? TEXT : OFF, BG, f) - nx;
     if (star) text(nx + tw + 2, y, "*", ACCENT, BG, f);
     if (on_preset == 1 && mode == 0 && page < 0) rbox(nx, NAME_Y + NAME_H + 2, tw, 3, 1, ACCENT, BG);
@@ -882,7 +915,8 @@ static void tile_info(int b, char *o, int w)
     if (!NP(b)) { put(o, "On"); return; }
     char v[36];
     fmt_value(v, &PRM(b)[0], *PRM(b)[0].v);
-    fit(o, PRM(b)[0].fmt == UI_LIST ? no_slot(v) : v, F_SMALL, w - 14);
+    const char *t = PRM(b)[0].fmt == UI_LIST ? no_slot(v) : v;
+    fit(o, t, F_SMALL, w - 14);
 }
 static void tile_info2(int b, char *o, int w)              /* v58: a big tile's second line: the next control */
 {
@@ -929,19 +963,27 @@ static void draw_tile(int b)
     }
     rbox_rows(ix, iy, iw, ih, r, mv ? ACCENT : on ? bcol(b) : OFF, out, iy, iy + 4);   /* the colour strip */
     tile_info(b, info, w);
-    fit(nm, B[b].abbr && lcd_text_width(B[b].name, F_BODY) > w - 14 ? B[b].abbr : B[b].name, F_BODY, w - 14);
+    /* b88: the first line is the pedal's own short label (the abbreviation: OD/FX, Rev, ...) in the biggest type that fits; the
+     * setting stays on the small line under it. A tile with a curve (EQ) keeps the smaller type: the curve needs the room. */
+    char tu[16];                                            /* (all capitals, like the pedal's own buttons) */
+    { const char *src = B[b].abbr ? B[b].abbr : B[b].name; int k = 0; for (; src[k] && k < 15; k++) tu[k] = src[k] >= 'a' && src[k] <= 'z' ? (char)(src[k] - 32) : src[k]; tu[k] = 0; }
+    const char *tn = tu;
+    const struct lcd_font *nf = F_TITLE;
+    if (lcd_text_width(tn, nf) > w - 14) nf = F_BODY;
+    fit(nm, tn, nf, w - 14);
     char i2[36];
     if (d == 2) tile_info2(b, i2, w); else *i2 = 0;
     int two = *i2 && !(tile_has_curve(b) && !mv);          /* v58: a big tile: the name and the first setting on one line
                                                               (it at the right), the second setting under them */
-    int nx = text(x + 7, PF.tiles == 2 ? y + (hh - F_BODY->height) / 2 + 1 : two ? y + 8 : y + 7, nm, mv ? BG : on ? TEXT : OFF, bg, F_BODY);
-    if (tile_has_curve(b) && !mv) tile_curve(b, x + 7, y + 29, w - 14, hh - 35);
+    int big = nf == F_TITLE, ny = y + (big ? 3 : 7);
+    int nx = text(x + 7, PF.tiles == 2 ? y + (hh - nf->height) / 2 + 1 : two ? y + (big ? 4 : 8) : ny, nm, mv ? BG : on ? TEXT : OFF, bg, nf);
+    if (tile_has_curve(b) && !mv) tile_curve(b, x + 7, big ? y + 34 : y + 29, w - 14, big ? hh - 40 : hh - 35);
     else if (two) {
         char i1[36];
         fit(i1, info, F_SMALL, x + w - 7 - nx - 10);
-        text_right(x + w - 7, y + 11, i1, mv ? BG : on ? DIM : OFF, bg, F_SMALL);
-        text(x + 7, y + 33, i2, mv ? BG : DIM, bg, F_SMALL);
-    } else text(x + 7, y + 30, info, mv ? BG : on ? DIM : OFF, bg, F_SMALL);
+        text_right(x + w - 7, y + (big ? 12 : 11), i1, mv ? BG : on ? DIM : OFF, bg, F_SMALL);
+        text(x + 7, y + (big ? 36 : 33), i2, mv ? BG : DIM, bg, F_SMALL);
+    } else text(x + 7, y + (big ? 33 : 30), info, mv ? BG : on ? DIM : OFF, bg, F_SMALL);
 }
 static uint32_t tile_hash(int b)
 {
@@ -1123,9 +1165,11 @@ static void draw_prow(int r)                               /* a control row (r: 
         }
         return;
     }
-    int w = 116, h = ed ? 6 : 4, fw = (int)(frac(p, v) * (float)w + 0.5f);
-    lcd_fill(112, y + 13 - h / 2, fw, h, ed ? ACCENT : (p->readonly ? DIM : bcol(b)));
-    lcd_fill(112 + fw, y + 13 - h / 2, w - fw, h, TRACK);
+    int bx = 112, nw = 14 + lcd_text_width(p->name, F_BODY) + 8;   /* (b88: a long name pushes the bar right: it never runs into it) */
+    if (nw > bx) bx = nw;
+    int w = 228 - bx, h = ed ? 6 : 4, fw = (int)(frac(p, v) * (float)w + 0.5f);
+    lcd_fill(bx, y + 13 - h / 2, fw, h, ed ? ACCENT : (p->readonly ? DIM : bcol(b)));
+    lcd_fill(bx + fw, y + 13 - h / 2, w - fw, h, TRACK);
     text_right(308, y + 3, buf, ed ? ACCENT : TEXT, bg, F_BODY);
 }
 static uint32_t prow_hash(int r)
@@ -1302,7 +1346,15 @@ static void pick_row(int i)
     else two(num, i + 1);
     text(14, y + 6, num, s ? ACCENT : DIM, bg, F_SMALL);
     if (pick_empty(i)) text(42, y + 4, "Empty", OFF, bg, F_BODY);
-    else { fit(buf, no_slot(l), F_BODY, 230); text(42, y + 4, buf, TEXT, bg, F_BODY); }
+    else {
+        char nm[32];
+        int k = 0;
+        for (; l[k] && l[k] != '\t' && k < 31; k++) nm[k] = l[k];
+        nm[k] = 0;
+        fit(buf, no_slot(nm), F_BODY, l[k] ? 190 : 230);
+        text(42, y + 4, buf, TEXT, bg, F_BODY);
+        if (l[k]) text_right(288, y + 8, l + k + 1, DIM, bg, F_SMALL);   /* "Economy (8 ms)<tab>384": the 384, small, at the right */
+    }
     if (cur) lcd_fill(296, y + 11, 6, 6, ACCENT);
 }
 static void draw_pick(void)
@@ -1444,6 +1496,11 @@ static void set_row(int r)
         chev(295, y + 10, 1, ed ? ACCENT : OFF);
     } else if (p->fmt == UI_ACTION) {
         text_right(300, y + 6, buf, s ? ACCENT : DIM, bg, F_SMALL);
+    } else if (p->fmt == UI_METER) {                       /* b85: the output average before the master knob, -30 .. +12 dB (0 = nominal); a clip light */
+        int v = iround(*p->v), clip = v >= 500;
+        v -= clip ? 1000 : 0;
+        meter_bar(112, y + 6, 100, 13, v, clip, 0);
+        text_right(300, y + 4, buf, v >= 4 ? RED : TEXT, bg, F_BODY);
     } else {
         text_right(300, y + 4, buf, ed ? ACCENT : on ? GREEN : p->fmt == UI_ONOFF ? DIM : TEXT, bg, F_BODY);
     }
@@ -1524,6 +1581,90 @@ static void page_clamp(void)                               /* a block page with 
     int r = rows(page);
     if (sel >= r) { sel = r > 0 ? r - 1 : 0; editing = 0; need_full = 1; }
 }
+static const char *splash_lbl = "BPM";
+static int splash_ticks;                                   /* a tap's tempo, big, for ~2 s (50 ms ticks) */
+static char splash_bpm[8], splash_txt[112];                /* the delays' lines, '\n' apart: "Delay 2 (Tape) = 1/8 dot, 375 ms" */
+static void draw_splash(void)
+{
+    char t[3][40];
+    int n = 0, w = 260, mw = 0;
+    for (const char *c = splash_txt; *c && n < 3; n++) {
+        int k = 0;
+        while (*c && *c != '\n') { if (k < 39) t[n][k++] = *c; c++; }
+        t[n][k] = 0;
+        if (*c) c++;
+        int tw = lcd_text_width(t[n], F_BODY);
+        mw = tw > mw ? tw : mw;
+    }
+    const struct lcd_font *f = mw > 288 ? F_SMALL : F_BODY;    /* (the BPM stays big; the delays' lines shrink to fit) */
+    if (f == F_SMALL) { mw = 0; for (int i = 0; i < n; i++) { int tw = lcd_text_width(t[i], f); mw = tw > mw ? tw : mw; } }
+    if (mw + 24 > w) w = mw + 24 > 308 ? 308 : mw + 24;
+    int h = 8 + F_HUGE->height + 4 + F_TITLE->height + 4 + n * (f->height + 3) + 8, x = (LCD_W - w) / 2, y = (LCD_H - h) / 2;
+    rbox(x, y, w, h, 12, ACCENT, BG);
+    rbox(x + 2, y + 2, w - 4, h - 4, 10, PANEL, ACCENT);
+    int ty = y + 8;
+    text(LCD_W / 2 - lcd_text_width(splash_bpm, F_HUGE) / 2, ty, splash_bpm, TEXT, PANEL, F_HUGE);
+    ty += F_HUGE->height + 4;
+    text(LCD_W / 2 - lcd_text_width(splash_lbl, F_TITLE) / 2, ty, splash_lbl, ACCENT, PANEL, F_TITLE);
+    ty += F_TITLE->height + 4;
+    for (int i = 0; i < n; i++, ty += f->height + 3) text(LCD_W / 2 - lcd_text_width(t[i], f) / 2, ty, t[i], TEXT, PANEL, f);
+}
+void ui_tempo(unsigned bpm, const char *lines)
+{
+    splash_lbl = "BPM";
+    if (bpm) put_u(splash_bpm, bpm); else put(splash_bpm, "--");   /* (b88: no tempo yet) */
+    int k = 0;
+    for (; lines[k] && k < 111; k++) splash_txt[k] = lines[k];
+    splash_txt[k] = 0;
+    if (suspended) return;
+    splash_ticks = 40;
+    draw_splash();
+}
+void ui_scene_splash(int scene)                            /* b85 */
+{
+    put_u(splash_bpm, (uint32_t)scene);
+    splash_txt[0] = 0;
+    splash_lbl = "SCENE";
+    if (suspended) return;
+    splash_ticks = 20;
+    draw_splash();
+}
+/* b85/b86: the output meter: a short, thick bar in Home's status bar, -30 .. +12 dB (0 = the nominal level); markers stick out above and below it: small at -24 / -12 / +6, big at 0 */
+static void meter_bar(int x0, int y, int w, int h, int db, int clip, int marks)   /* b86: one meter for Home and the Preset page: a white outline, green to 0 dB, yellow to +3, red above, a clip light */
+{
+    lcd_fill(x0 - 1, y - 1, w + 2, h + 2, TEXT);
+    lcd_fill(x0, y, w, h, marks ? BG : RGB565(96, 102, 114));         /* b88: Home: the empty part is the screen itself (no grey with no signal) */
+    int f = (db < -30 ? 0 : db > 12 ? 42 : db + 30) * w / 42, gw = 30 * w / 42, yw = 33 * w / 42;
+    lcd_fill(x0, y, f < gw ? f : gw, h, RGB565(40, 205, 50));
+    if (f > gw) lcd_fill(x0 + gw, y, (f < yw ? f : yw) - gw, h, RGB565(240, 200, 60));
+    if (f > yw) lcd_fill(x0 + yw, y, f - yw, h, RED);
+    for (int i = marks ? 0 : 2; i < 4; i++) {                              /* black markers inside the bar at -24 / -12 / 0 / +6 dB; 0 (the target) is wider */
+        int tx = x0 + (i == 3 ? 36 : i * 12 + 6) * w / 42 - (i == 2);
+        lcd_fill(tx, y, i == 2 ? 3 : 1, h, BG);
+        if (!marks) break;
+    }
+    if (clip && !marks) lcd_fill(x0 + w + 3, y - 1, 8, h + 2, RED);   /* (Home: the word CLIP, draw_meter) */
+}
+static int m_db = -30, m_clip, m_on = 1;
+static void draw_meter(void)
+{
+    const int x0 = m_x;
+    if (!x0) return;
+    int cw = lcd_text_width("CLIP", F_SMALL);
+    int w = LCD_W / 2 - 8 - x0 - cw;                                         /* out to about the middle of the screen, less the room for CLIP (b88) */
+    w = w > 144 ? 144 : w < 42 ? 42 : w;
+    lcd_fill(x0 - 4, 0, w + 10 + cw, ST_H, BG);
+    if (m_on) {
+        meter_bar(x0, 5, w, 10, m_db, 0, 1);
+        if (m_clip) text(x0 + w + 6, 1, "CLIP", RED, BG, F_SMALL);          /* b88: flashes on repeated clips (the main loop decides) */
+    }
+}
+void ui_meter(int db, int clip, int on)
+{
+    if (db == m_db && clip == m_clip && on == m_on) return;
+    m_db = db; m_clip = clip; m_on = on;
+    if (!suspended && page < 0 && mode == 0 && !splash_ticks) draw_meter();
+}
 static void draw_all(void)
 {
     page_clamp();
@@ -1549,6 +1690,7 @@ static void draw_all(void)
         page_scrollbar();
     }
     draw_toast();
+    if (splash_ticks) draw_splash();
     need_full = 0;
 }
 
@@ -2167,6 +2309,13 @@ int ui_footswitch(int dir)
 void ui_refresh(void)
 {
     if (suspended) return;
+    if (splash_ticks) {                                    /* the tempo readout: nothing else draws over it, but the bar below it (above 210) keeps up (b88: Tap's number, its beat) */
+        if (--splash_ticks) {
+            if (page < 0 && mode == 0) { uint32_t hb = bar_hash(); if (hb != h_bar) { draw_bar(); h_bar = hb; } }
+            return;
+        }
+        need_full = 1;
+    }
     page_clamp();                                          /* (a type change from a preset / scene / CC) */
     if (msg_ticks && --msg_ticks == 0) {                   /* the message is over */
         if (page < 0 && (mode == 0 || mode == MODE_MOVE)) { draw_bar(); h_bar = bar_hash(); }

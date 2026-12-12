@@ -79,8 +79,13 @@ r2 = subprocess.run([sys.executable, "-I", str(ROOT / "tests" / "emu_lcd.py"), s
                     capture_output=True, text=True, env=env)
 last = lambda r: (r.stdout.strip().splitlines() or [(r.stderr.strip().splitlines() or ["?"])[-1]])[-1]
 check("the boot copy runs (emu_lcd: display, audio, USB, register checks)", r1.returncode == 0 and last(r1) == "PASS", last(r1))
+def _screen(path):                                                # the screen without the status line at the bottom (a transient
+    from PIL import Image                                         # message: "Battery low", "No presets saved yet"; which one is
+    im = Image.open(path).convert("RGB")                          # showing depends on a few ms of start-up timing)
+    im.paste((0, 0, 0), (0, 214, im.width, im.height))
+    return im.tobytes()
 same = r1.returncode == 0 and r2.returncode == 0 and \
-    (work / "lcd-boot.png").read_bytes() == (work / "lcd-app.png").read_bytes()
+    _screen(work / "lcd-boot.png") == _screen(work / "lcd-app.png")
 check("and draws the same screen as the app run directly", same)
 shutil.rmtree(work)
 sys.exit(0 if ok else 1)

@@ -127,6 +127,8 @@ uint32_t dsp_prof(uint32_t *each, int reset);
 /* v73: where the Native / Light crossfade is (0 Native .. 1 Light). At 1, Native is idle (its history stale): the app
  * prewarms it (nam_reset, while amp_light is still 1) before sending 0. */
 float dsp_amp_light(void);
+float dsp_peak_take(void);   /* custom: the largest output sample since the last call (before the level) */
+float dsp_msq_take(void);    /* custom: the mean square (the average level) since the last call */
 
 #ifdef __cplusplus
 }
