@@ -156,7 +156,7 @@ static void fmt_value(char *o, const struct ui_param *p, float v)
     case UI_TENTH: { int t = iround(v * 100.0f); o = put_u(o, (uint32_t)(t / 10)); *o++ = '.'; put_u(o, (uint32_t)(t % 10)); break; }
     case UI_PCT:   o = put_u(o, (uint32_t)iround(v * 100.0f)); put(o, "%"); break;
     case UI_DB: o = put_i(o, iround(v)); put(o, " dB"); break;
-    case UI_METER: o = put_i(o, iround(v) - (v >= 500 ? 1000 : 0)); put(o, " dB"); break;
+    case UI_METER: { int mv = iround(v) - (v >= 500 ? 1000 : 0); if (mv <= -30) o = put(o, "---"); else o = put_i(o, mv); put(o, " dB"); break; }   /* (b91: no signal: ---) */
     case UI_MS:    o = put_u(o, (uint32_t)iround(v)); put(o, " ms"); break;
     case UI_HZ:
         if (v < 9.95f) { int t = iround(v * 10.0f); o = put_u(o, (uint32_t)(t / 10)); *o++ = '.'; o = put_u(o, (uint32_t)(t % 10)); put(o, " Hz"); }
@@ -957,8 +957,7 @@ static void draw_tile(int b)
     { const char *src = B[b].abbr ? B[b].abbr : B[b].name; int k = 0; for (; src[k] && k < 15; k++) tu[k] = src[k] >= 'a' && src[k] <= 'z' ? (char)(src[k] - 32) : src[k]; tu[k] = 0; }
     const char *tn = tu;
     const struct lcd_font *nf = F_TITLE;
-    if (tile_has_curve(b) && !mv) nf = F_BODY;
-    else if (lcd_text_width(tn, nf) > w - 14) nf = F_BODY;
+    if (lcd_text_width(tn, nf) > w - 14) nf = F_BODY;
     fit(nm, tn, nf, w - 14);
     char i2[36];
     if (d == 2) tile_info2(b, i2, w); else *i2 = 0;
@@ -966,7 +965,7 @@ static void draw_tile(int b)
                                                               (it at the right), the second setting under them */
     int big = nf == F_TITLE, ny = y + (big ? 3 : 7);
     int nx = text(x + 7, PF.tiles == 2 ? y + (hh - nf->height) / 2 + 1 : two ? y + (big ? 4 : 8) : ny, nm, mv ? BG : on ? TEXT : OFF, bg, nf);
-    if (tile_has_curve(b) && !mv) tile_curve(b, x + 7, y + 29, w - 14, hh - 35);
+    if (tile_has_curve(b) && !mv) tile_curve(b, x + 7, big ? y + 34 : y + 29, w - 14, big ? hh - 40 : hh - 35);
     else if (two) {
         char i1[36];
         fit(i1, info, F_SMALL, x + w - 7 - nx - 10);

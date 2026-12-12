@@ -374,12 +374,12 @@ static const struct ui_param *rev_rows(int t, uint8_t *n)
 static const struct ui_param *rev_variant(uint8_t *n) { return rev_rows((int)(rev_type + 0.5f), n); }
 #define NBLOCKS 8                 /* the pedal's eight module buttons, in chain order */
 static const struct ui_block blocks[NBLOCKS] = {
-    {"Gate", &gate_on, gate_params, 1, RGB565(64, 200, 180), 0, 0, 0, 0, 0},
-    {"DRV/COMP", &drive_on, drive_params, 4, RGB565(255, 128, 56), "OD/FX", od_variant, 0, 0, 0},
+    {"Gate", &gate_on, gate_params, 1, RGB565(64, 200, 180), "GTE", 0, 0, 0, 0},
+    {"DRV/COMP", &drive_on, drive_params, 4, RGB565(255, 128, 56), "DRV", od_variant, 0, 0, 0},
     {"Amp", &amp_on, amp_params, 3, RGB565(230, 72, 90), 0, amp_variant, 0, 0, 0},
     {"Cab", &cab_on, cab_params, 5, RGB565(200, 160, 90), 0, cab_variant, 0, 0, 0},
     {"EQ", &eq_on, eq_params, 18, RGB565(150, 210, 90), 0, eq_variant, &eq_curve, 0, 0},
     {"Mod", &mod_on, mod0, 4, RGB565(180, 120, 255), 0, mod_variant, 0, 0, 0},
-    {"Delay", &delay_on, dly0, 5, RGB565(96, 150, 255), 0, dly_variant, 0, 0, 0},
+    {"Delay", &delay_on, dly0, 5, RGB565(96, 150, 255), "DLY", dly_variant, 0, 0, 0},
     {"Reverb", &rev_on, rev0, 4, RGB565(120, 200, 255), "Rev", rev_variant, 0, 0, 0},
 };

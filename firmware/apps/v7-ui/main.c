@@ -1387,9 +1387,9 @@ static const struct ui_param g_buttons[] = {
     {"Reset the buttons", 0, 0, 0, 0, UI_ACTION, 0, act_bind_reset},
 };
 static const struct ui_param g_footswitch[] = {
-    {"Switches For", &pfs_on, 0, 1, 1, UI_LIST, 0, lab_fs_scope},   /* custom: Global, or this preset's own jobs (rows below) */
-    {"Preset Starts In", &pfs_mode, 0, 4, 1, UI_LIST, 0, lab_fs_start},
-    {"Tempo", &ptempo_on, 0, 1, 1, UI_LIST, 0, lab_fs_scope},
+    {"Preset: Switches For", &pfs_on, 0, 1, 1, UI_LIST, 0, lab_fs_scope},   /* custom: Global, or this preset's own jobs (rows below) */
+    {"Preset: Starts In", &pfs_mode, 0, 4, 1, UI_LIST, 0, lab_fs_start},
+    {"Preset: Tempo", &ptempo_on, 0, 1, 1, UI_LIST, 0, lab_fs_scope},
     {"Mode", &s_fs_mode, 0, 3, 1, UI_LIST, 0, lab_fs_mode},
     {"Tap both", &s_both_tap, 0, 2, 1, UI_LIST, 0, lab_both},
     {"Hold both", &s_both_hold, 0, 2, 1, UI_LIST, 0, lab_both},
