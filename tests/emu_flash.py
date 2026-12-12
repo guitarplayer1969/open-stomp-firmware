@@ -587,7 +587,7 @@ if "command" in sym and "accept_upload" in sym:
     setf = lambda k, v: mu.mem_write(keyaddr[k], struct.pack("<f", v))
     check("app: keys[] found (v33's 96 + Mod type and 29 knobs, Delay type, note and 13, Reverb type and 15; v39 cab cuts; "
           "v58: the free chain and the copies' 84; v60e: the Wah's 6; v73: amp_mode, cab_len)",
-          len(keyaddr) == 258 + 54 and "od_m7" in keyaddr and "rev2_k7" in keyaddr and "amp_mode" in keyaddr and "cab_len" in keyaddr and "pos_wah" in keyaddr and "wah_level" in keyaddr and "chain_free" in keyaddr and "rev2_k3" in keyaddr and "eq3_k15" in keyaddr and "pos_delay3" in keyaddr
+          len(keyaddr) == 258 + 54 + 9 and "od_m7" in keyaddr and "rev2_k7" in keyaddr and "amp_mode" in keyaddr and "cab_len" in keyaddr and "pos_wah" in keyaddr and "wah_level" in keyaddr and "chain_free" in keyaddr and "rev2_k3" in keyaddr and "eq3_k15" in keyaddr and "pos_delay3" in keyaddr
           and "cab_lcut" in keyaddr and "cab_hcut" in keyaddr and "shim_mix" in keyaddr and "env_mode" in keyaddr and "tape_age" in keyaddr and "rev_mix" in keyaddr and "stdrive_filter" in keyaddr and "eq10_level" in keyaddr
           and "eq_bass" in keyaddr and "eq_mid_hz" in keyaddr, f"({len(keyaddr)})")
     # power-on defaults, as main() records them (v58: after the copies get their types' defaults; then their UI table)
@@ -602,7 +602,7 @@ if "command" in sym and "accept_upload" in sym:
     for k_, v_ in (("s_fs_mode", 2.0), ("s_both_tap", 1.0), ("s_both_hold", 2.0), ("s_fs_l", 0.0), ("s_fs_r", 1.0)):
         mu.mem_write(sym[k_], struct.pack("<f", v_))
     PF_LIST_HOLD = 18
-    assert next(x["st_size"] for x in elf.get_section_by_name(".symtab").iter_symbols() if x.name == "PF") == 24                # (v57: + fs_tag_bg at 20; v60g: edited_word at 22)
+    assert next(x["st_size"] for x in elf.get_section_by_name(".symtab").iter_symbols() if x.name == "PF") == 26                # (v57: + fs_tag_bg at 20; v60g: edited_word at 22; knob_only 23; beat 24)
     mu.mem_write(sym["PF"] + PF_LIST_HOLD, b"\x01")
     call("bind_init"); call("settings_defaults")          # (v56: as main: the buttons first)
     call("scenes_reset")                                  # (as main does: four copies of the defaults)
@@ -700,6 +700,18 @@ if "command" in sym and "accept_upload" in sym:
     nw = call("preset_step", 1); at = rd(sym["preset_cur"])
     wf(sym["s_wrap"], 1.0)
     check("app: Wrap around off: right at the last preset stays there", nw == -1 and at == 15, f"{nw} {at}")
+    wf(sym["s_pre_lo"], 2.0); wf(sym["s_pre_hi"], 9.0)                # b83: the range 2..9 (saved presets 2, 9, 16)
+    r1 = call("preset_step", 1); r2 = call("preset_step", 1); r3 = call("preset_step", 1)   # from 16 (outside): to 2, 9, wraps to 2
+    r4 = call("preset_step", -1); r5 = call("preset_step", -1)        # back: wraps to 9, then 2
+    wf(sym["s_pre_lo"], 1.0); wf(sym["s_pre_hi"], 100.0)
+    call("preset_step", -1)                                           # (all presets again: 2 > 16)
+    check("app (b83): the Presets first / last range: next from outside starts at its first, wraps inside it, previous wraps to its last",
+          [r1, r2, r3, r4, r5] == [1, 8, 1, 8, 1] and rd(sym["preset_cur"]) == 15, f"{[r1, r2, r3, r4, r5]} {rd(sym['preset_cur'])}")
+    wr(sym["preset_settle"], 0); wf(sym["preset_scn"], 2.0); call("ctl_scene_go", 0, 0, 0)
+    sa = [call("ctl_scene_go", 0, 1, 0) for _ in range(3)]            # scenes used = 2: 1 > 2 > 1 > 2
+    sb = call("ctl_scene_go", 0, -1, 0)
+    wf(sym["preset_scn"], 4.0)
+    check("app (b83): Scenes used = 2: next / previous scene cycle between scenes 1 and 2", sa == [1, 0, 1] and sb == 0, f"{sa} {sb}")
     call("preset_step", -1); call("preset_step", -1)                  # back to 2
     d0 = rf(sym["drive_on"])
     wf(sym["s_fs_l"], 3.0); call("fs_action", 0); d1 = rf(sym["drive_on"])   # left = OD/FX on/off
@@ -707,6 +719,32 @@ if "command" in sym and "accept_upload" in sym:
     pc = rd(sym["preset_cur"]); call("fs_action", 1); pn = rd(sym["preset_cur"]); call("fs_action", 0)
     check("app: a footswitch set to 'OD/FX on/off' switches the block; 'Next preset' steps",
           d1 == 1.0 - d0 and d2 == d0 and pc == 1 and pn == 8 and rd(sym["preset_cur"]) == 1, f"{d0} {d1} {d2} {pc} {pn}")
+    # a preset's own footswitches / tempo (custom): saved with the preset; the global ones come back for other presets
+    wf(sym["s_fs_l"], 7.0); wf(sym["s_fs_r"], 8.0); call("fs_scope_sync")
+    setf("pfs_on", 1.0); call("fs_scope_sync"); own_l0 = getf("pfs_l")                                 # (starts from the global jobs)
+    wf(sym["s_fs_l"], 2.0); wf(sym["s_fs_hr"], 9.0); call("fs_scope_sync")
+    setf("ptempo_on", 1.0); setf("pfs_mode", 2.0)
+    cmd("preset_save 9 Own Switches")
+    setf("pfs_on", 0.0); setf("ptempo_on", 0.0); call("fs_scope_sync")
+    cmd("preset_save 10 Plain"); wf(sym["s_fs_l"], 7.0); call("fs_scope_sync")
+    cmd("preset 10"); g_l, g_on = rf(sym["s_fs_l"]), getf("pfs_on")
+    g_hr = rf(sym["s_fs_hr"])
+    cmd("preset 9"); o_l, o_hr, o_on, o_pl, o_mode = rf(sym["s_fs_l"]), rf(sym["s_fs_hr"]), getf("pfs_on"), getf("pfs_l"), rf(sym["s_fs_mode"])
+    cmd("preset 10"); g2_l = rf(sym["s_fs_l"])
+    check("app: a preset with its own footswitches: loading it brings its jobs (and mode), loading another puts the global ones back",
+          own_l0 == 7.0 and g_l == 7.0 and g_on == 0.0 and g_hr == 0.0 and o_l == 2.0 and o_hr == 9.0 and o_on == 1.0 and o_pl == 2.0
+          and o_mode == 2.0 and g2_l == 7.0, f"{own_l0} {g_l} {g_on} {g_hr} {o_l} {o_hr} {o_on} {o_pl} {o_mode} {g2_l}")
+    # b91: a preset's own tempo: set by the Preset: BPM row, saved with the preset, brought back on loading; 39 = not set
+    setf("ptempo_on", 1.0); setf("ptempo_bpm", 100.0); call("fs_scope_sync"); tb_row = rd(sym["tap_beat"])     # (the row: the tempo follows)
+    cmd("preset_save 11 Song 100"); setf("ptempo_bpm", 39.0); call("fs_scope_sync")
+    cmd("preset_save 12 No Tempo")
+    mu.mem_write(sym["tap_beat"], struct.pack("<I", 800))
+    cmd("preset 11"); tb11 = rd(sym["tap_beat"]); bpm11 = getf("ptempo_bpm")
+    cmd("preset 12"); tb12 = rd(sym["tap_beat"]); bpm12 = getf("ptempo_bpm")
+    check("app (b91): a preset's own tempo: the Preset: BPM row sets the tempo (100 BPM = 600 ms); the preset brings it back on loading; "
+          "'Not set' (39) leaves the tempo as it was",
+          tb_row == 600 and tb11 == 600 and bpm11 == 100.0 and tb12 == 600 and bpm12 == 39.0, f"{tb_row} {tb11} {bpm11} {tb12} {bpm12}")
+    wf(sym["s_fs_l"], 0.0); wf(sym["s_fs_r"], 1.0); wf(sym["s_fs_hr"], 0.0); call("fs_scope_sync")
     # naming on the pedal: SAVE (list on the current preset) > SAVE (Name page) > SYS x2 deletes "P2" >
     # type "Bass" with the knob > SAVE stores it, values unchanged
     ustr = lambda: bytes(mu.mem_read(call("ui_state"), 24)).split(b"\0")[0].decode()
@@ -873,12 +911,12 @@ if "command" in sym and "accept_upload" in sym:
           and flat == [20, 0, 100, 0, 250, 1, 0, 800, struct.unpack("<f", struct.pack("<f", 0.9))[0], 0, 2500, 1, 0, 3000, 20000, 0]
           and gcut == (40.0, 10000.0) and pk == "pick:0", f"{p0} {mid} {p2} {pc} {p1} {flat} {gcut} {pk}")
     call("ui_sys_button"); call("ui_input", 0, 0, 0); call("ui_input", 0, 1, 0)   # Footswitches > Stomp: left (row 8, v43c)
-    call("ui_input", 9, 0, 0)                                              # (v45: Cycle: Looper above)
+    call("ui_input", 12, 0, 0)                                             # (v45: Cycle: Looper above; custom: + 4 rows at the top (b91: Preset: BPM))
     wh = call("ui_wants_hold"); call("ui_hold"); sp = ustr()
     call("ui_input", 4, 0, 0); call("ui_input", 0, 1, 0); sb = ustr(); fsl = fl(sym["s_fs_l"])
     call("ui_sys_button"); sc = ustr()
     check("app: Settings list rows open as a list too (Footswitches > Stomp: left): pick, back on the page; SYS closes",
-          wh == 1 and sp == "pick:0" and sb == "settings:0.9" and fsl == 4.0 and sc == "home:preset", f"{wh} {sp} {sb} {fsl} {sc}")
+          wh == 1 and sp == "pick:0" and sb == "settings:0.12" and fsl == 4.0 and sc == "home:preset", f"{wh} {sp} {sb} {fsl} {sc}")
     mu.mem_write(sym["s_fs_l"], struct.pack("<f", 0.0))
     pc0 = rd(sym["preset_cur"])
     call("ui_input", 0, 1, 0); sl0 = ustr()                              # the preset list, at the current one
@@ -1120,6 +1158,32 @@ if "command" in sym and "accept_upload" in sym:
     wr(sym["rem_fs"], 2); fsi(0, 0, 0, 5000); u_on = rb("tun_on")
     wr(sym["rem_fs"], 1); fsi(0, 0, 0, 5010); u_off = rb("tun_on")
     check("app: tuner: USB 'ui fsboth' opens it, 'ui fsr' leaves", u_on == 1 and u_off == 0, f"{u_on} {u_off}")
+    # long press (custom): Stomp mode, left: Gate on / off on a tap, Drive on / off on a long press
+    md_ = rb_f("s_fs_mode"); wf(sym["s_fs_mode"], 2.0); wf(sym["s_fs_l"], 2.0); wf(sym["s_fs_hl"], 4.0); wf(sym["s_fs_pt"], 1.0)
+    gA, dA = fl(sym["gate_on"]), fl(sym["drive_on"])
+    fsi(1, 0, 1, 80000); fsi(0, 0, 1, 80100); fsi(0, 0, 0, 80150)                  # a short press: the tap's job, on release
+    gB, dB = fl(sym["gate_on"]), fl(sym["drive_on"])
+    fsi(1, 0, 1, 81000)
+    for t_ in range(81010, 81740, 10): fsi(0, 0, 1, t_)                           # 730 ms: not yet (0.75 s setting)
+    gC, dC = fl(sym["gate_on"]), fl(sym["drive_on"])
+    fsi(0, 0, 1, 81760); fsi(0, 0, 1, 81770)                                      # past 750 ms: the long press's job, once
+    gD, dD = fl(sym["gate_on"]), fl(sym["drive_on"])
+    for t_ in range(81780, 82000, 10): fsi(0, 0, 1, t_)
+    fsi(0, 0, 0, 82000)                                                            # let go: nothing more
+    gE, dE = fl(sym["gate_on"]), fl(sym["drive_on"])
+    wf(sym["s_fs_hl"], 0.0); fsi(1, 0, 1, 83000); fsi(0, 0, 1, 83500); gF = fl(sym["gate_on"]); fsi(0, 0, 0, 83600)   # no long-press job: at once
+    gG = fl(sym["gate_on"])
+    check("app: long press (Stomp mode): a tap does the tap job on release, a hold of 0.75 s does the long-press job once "
+          "and not the tap's; a side with no long-press job fires as before",
+          gB == 1.0 - gA and dB == dA and gC == gB and dC == dB and gD == gB and dD == 1.0 - dB and gE == gB and dE == dD
+          and gG == 1.0 - gB and gF == gG, f"{gA}{dA} {gB}{dB} {gC}{dC} {gD}{dD} {gE}{dE} {gF} {gG}")
+    wf(sym["delay_note"], 3.0); wf(sym["s_fs_r"], 19.0); n0 = fl(sym["delay_note"])      # job 19: the next subdivision
+    fsi(0, 1, 2, 84000); fsi(0, 0, 0, 84100); n1 = fl(sym["delay_note"])
+    for q_ in range(3): fsi(0, 1, 2, 84200 + q_ * 300); fsi(0, 0, 0, 84300 + q_ * 300)
+    n4 = fl(sym["delay_note"]); fsi(0, 1, 2, 85200); fsi(0, 0, 0, 85300); n5 = fl(sym["delay_note"])
+    check("app: footswitch job 'Delay: next subdivision' steps the Tap note 1/4 > 1/8 dot > 1/8 > 1/8 trip > 1/16 and round",
+          (n0, n1, n4, n5) == (3.0, 4.0, 2.0, 3.0), f"{n0} {n1} {n4} {n5}")
+    wf(sym["s_fs_mode"], md_)
     wf(sym["s_fs_l"], 0.0); wf(sym["s_fs_r"], 1.0)
     # audio
     wf(sym["level"], 0.5); wr(sym["rec_src"], 0); wf(sym["in_gain"], 1.0); wf(sym["rec_gain"], 1.0); wf(sym["monitor"], 1.0)
@@ -1890,7 +1954,7 @@ if "command" in sym and "accept_upload" in sym:
     wf_("s_fs_mode", m_save); call("pages_sync")
     cmd("drums on"); u_on = rb("dr_on"); cmd("drums toggle"); u_tg = rb("dr_on"); cmd("drums off"); u_off = rb("dr_on")
     check("app (v51): USB 'drums on|toggle|off'", (u_on, u_tg, u_off) == (1, 0, 0), f"{(u_on, u_tg, u_off)}")
-    wf_("s_dr_tap", 1.0); call("prefs_apply")
+    wf_("s_dr_tap", 1.0); mu.mem_write(sym["tap_beat"], struct.pack("<I", 1000)); call("prefs_apply")   # (b91: a known start: presets can now set the tempo)
     call("tap_tempo", 200000); call("tap_tempo", 200500); call("tap_tempo", 201000); call("prefs_apply")
     b120, d120 = rb_f("s_dr_bpm"), rf(DR + 4)
     wf_("s_dr_bpm", 90.0); call("prefs_apply"); tb90 = rd(sym["tap_beat"])
@@ -2312,7 +2376,7 @@ if "command" in sym and "accept_upload" in sym:
           "9x %'); at 50 % it goes on; guard off: on", g1 == 0 and "kept off, the DSP would be at 9" in gm and g2 == 1 and g3 == 1,
           f"{g1} {gm!r} {g2} {g3}")
     # overload relief: copies too (a kind's last copy first)
-    setf("amp", 0); setf("cab", 0); setf("rev", 0); setf("mod", 0)
+    setf("amp", 0); setf("cab", 0); setf("rev", 0); setf("mod", 0); setf("gate", 0); setf("eq", 0)
     call("overload_relief"); r1 = (getf("delay"), getf("delay2"))
     check("app (v58): overload relief switches off a copy too (Delay 2 before Delay)", r1 == (1.0, 0.0), str(r1))
     # v59: the Preset page (the gear right of the name): name -> gear -> the chain; it shows this preset's rows (Chain
@@ -2322,6 +2386,7 @@ if "command" in sym and "accept_upload" in sym:
     call("ui_set_preset_page", sym["preset_page"]); call("ui_input", 0, 0, 1)
     call("ui_input", -9, 0, 0); q0 = ustr(); call("ui_input", 1, 0, 0); q1 = ustr(); call("ui_input", 1, 0, 0); q2 = ustr()
     call("ui_input", -1, 0, 0); call("ui_input", 0, 1, 0); q3 = ustr()
+    call("ui_input", 3, 0, 0); q3b = ustr()                                   # custom: Output level, Tempo, Scenes Used come first
     call("ui_input", 0, 1, 0); q4 = reply("chain")                           # the Chain row: Free -> Fixed
     call("ui_input", 0, 0, 1); q5 = ustr()
     call("ui_input", 0, 1, 0); call("ui_block_button", 2, 0); q6 = ustr(); call("ui_input", 0, 0, 1)
@@ -2502,10 +2567,13 @@ if "command" in sym and "accept_upload" in sym:
         mu.hook_del(h)
 
     # 9. DSP overload: the heaviest block that is on goes off first (Amp, then Cab, then Reverb ...)
-    setf("amp", 1); setf("cab", 1); setf("rev", 0)
-    call("overload_relief"); a1, c1 = getf("amp"), getf("cab")
-    call("overload_relief"); c2 = getf("cab")
-    check("app: overload switches off the Amp first, then the Cab", a1 == 0 and c1 == 1 and c2 == 0, f"{a1} {c1} {c2}")
+    for k_ in ("gate", "eq", "mod", "rev", "delay", "drive_on", "amp", "cab"): setf(k_, 1)
+    ord_ = []
+    for _ in range(5):
+        call("overload_relief"); ord_.append(tuple(int(getf(k_)) for k_ in ("gate", "eq", "mod", "rev", "delay", "drive_on", "amp", "cab")))
+    check("app (custom): overload sheds Gate / EQ / Mod together, then Reverb, Delay, Drive; the Amp and Cab are never shed",
+          ord_ == [(0, 0, 0, 1, 1, 1, 1, 1), (0, 0, 0, 0, 1, 1, 1, 1), (0, 0, 0, 0, 0, 1, 1, 1), (0, 0, 0, 0, 0, 0, 1, 1),
+                   (0, 0, 0, 0, 0, 0, 1, 1)], str(ord_))
     # 8m. v61: the Tiny Stomp (model 3, tiny_setup): its footswitches (GPIO1_14 left, GPIO1_19 right) and knob press
     # (GPIO1_20) count presses; the Lite's other buttons, whose pins float low on the Tiny, never do; the knob turns on
     # GPIO1_21 (A) / GPIO1_17 (B), not the Lite's GPIO1_9 / 10; volume from ADC1 IN12; its outputs made outputs, its

@@ -239,6 +239,15 @@ extern "C" void dsp_reset(void)
 }
 
 extern "C" float dsp_amp_light(void) { return s_light; }
+static volatile float s_peak = 0.0f, s_sumsq = 0.0f, s_nn = 0.0f;   /* custom: the output meter: peak, and the sum of squares / count since the last take (before the level) */
+extern "C" float dsp_peak_take(void) { float v = s_peak; s_peak = 0.0f; return v; }
+extern "C" float dsp_msq_take(void) { float n = s_nn, v = n > 0.0f ? s_sumsq / n : 0.0f; s_sumsq = 0.0f; s_nn = 0.0f; return v; }   /* the mean square since the last take */
+static inline void meter_add(const float *x, int n)
+{
+    float pk = s_peak, sq = 0.0f;
+    for (int i = 0; i < n; i++) { float a = x[i] < 0 ? -x[i] : x[i]; if (a > pk) pk = a; sq += a * a; }
+    s_peak = pk; s_sumsq += sq; s_nn += (float)n;
+}
 
 namespace {
 
@@ -652,6 +661,7 @@ static void dsp_process_(const float *in, float *out, int n, const struct dsp_pa
         for (int i = 0; i < n; i++) pre[i] *= d0 + (d1 - d0) * (float)(i + 1) * c.inv;   /* input glides */
     for (int k = 0; k < chain_len; k++) { uint32_t t = cyc_now(); run_inst(chain[k], c); prof_cur[chain[k]] += cyc_now() - t; }
     fx_flags = 0;
+    meter_add(pre, n);                                     /* custom: the output meter (the left side when stereo) */
     if (st) { stereo_end(out, n, p, c, d1, o0, o1); return; }
 
     if (p->tap) {                                          /* before the level, with the output's duck */
