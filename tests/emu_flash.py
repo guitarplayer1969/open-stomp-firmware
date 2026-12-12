@@ -585,7 +585,7 @@ if "command" in sym and "accept_upload" in sym:
     setf = lambda k, v: mu.mem_write(keyaddr[k], struct.pack("<f", v))
     check("app: keys[] found (v33's 96 + Mod type and 29 knobs, Delay type, note and 13, Reverb type and 15; v39 cab cuts; "
           "v58: the free chain and the copies' 84; v60e: the Wah's 6; DS1 .. Timmy's 24; Cloud's 7 and the copy's 3 more; Analog's Mod; Vintage digital's 4)",
-          len(keyaddr) == 351 and "cab_len" in keyaddr and "hall_lcut" in keyaddr and "cloud_hcut" in keyaddr and "rev2_k8" in keyaddr and "vdly_grit" in keyaddr and "ana_mod" in keyaddr and "cloud_mod" in keyaddr and "rev2_k6" in keyaddr and "timmy_treble" in keyaddr and "klone_drive" in keyaddr and "pos_wah" in keyaddr and "wah_level" in keyaddr and "chain_free" in keyaddr and "rev2_k3" in keyaddr and "eq3_k15" in keyaddr and "pos_delay3" in keyaddr
+          len(keyaddr) == 362 and "delay_smear" in keyaddr and "ice_interval" in keyaddr and "delay3_k6" in keyaddr and "cab_len" in keyaddr and "hall_lcut" in keyaddr and "cloud_hcut" in keyaddr and "rev2_k8" in keyaddr and "vdly_grit" in keyaddr and "ana_mod" in keyaddr and "cloud_mod" in keyaddr and "rev2_k6" in keyaddr and "timmy_treble" in keyaddr and "klone_drive" in keyaddr and "pos_wah" in keyaddr and "wah_level" in keyaddr and "chain_free" in keyaddr and "rev2_k3" in keyaddr and "eq3_k15" in keyaddr and "pos_delay3" in keyaddr
           and "cab_lcut" in keyaddr and "cab_hcut" in keyaddr and "shim_mix" in keyaddr and "env_mode" in keyaddr and "tape_age" in keyaddr and "rev_mix" in keyaddr and "stdrive_filter" in keyaddr and "eq10_level" in keyaddr
           and "eq_bass" in keyaddr and "eq_mid_hz" in keyaddr, f"({len(keyaddr)})")
     # power-on defaults, as main() records them (v58: after the copies get their types' defaults; then their UI table)
@@ -1386,11 +1386,11 @@ if "command" in sym and "accept_upload" in sym:
     g_b = getf("gate"); midi((0xB0, 80, 127)); g_a, dm80 = getf("gate"), getf("delay_mix")
     exp_m = 40 * (500 / 40) ** (64 / 127)
     check("app (v55): CC 20 0..127 -> delay mix 0..1 (64: 0.504); CC 21 -> drive 0.2..0.6 (its range); CC 22 -> bass "
-          "frequency 40..500 Hz on a log scale (64: ~143 Hz); CC 23 -> delay type rounded (5, 2: six types); CC 80 (Gate's fixed "
+          "frequency 40..500 Hz on a log scale (64: ~143 Hz); CC 23 -> delay type rounded (6, 2: seven types); CC 80 (Gate's fixed "
           "CC) assigned: delay mix, not the gate",
           vals[0] == 1.0 and vals[1] == 0.0 and abs(vals[2] - 64 / 127) < 1e-4 and abs(vals[3] - 0.6) < 1e-4
           and abs(vals[4] - 0.2) < 1e-4 and abs(vals[5] - 40) < 0.05 and abs(vals[6] - 500) < 0.5
-          and abs(vals[7] - exp_m) < 0.5 and vals[8] == 5.0 and vals[9] == 2.0 and g_a == g_b and dm80 == 1.0,
+          and abs(vals[7] - exp_m) < 0.5 and vals[8] == 6.0 and vals[9] == 2.0 and g_a == g_b and dm80 == 1.0,
           f"{vals} {exp_m:.2f} {g_b} {g_a} {dm80}")
     feed(); setf("delay_mix", 0.5); m_out, _ = feed()
     check("app (v55): MIDI out: delay mix changed on the pedal (0.5) -> CC 20 and CC 80 (both map it), value 64",

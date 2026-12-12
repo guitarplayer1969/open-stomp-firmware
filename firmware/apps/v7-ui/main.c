@@ -110,8 +110,9 @@ static volatile float pfs_on = 0, pfs_mode = 4, pfs_l = 10, pfs_r = 8, pfs_hl = 
 static volatile float mod_kv[9][5] = {
     {0.8f, 0.5f, 0.5f}, {4, 0.4f}, {0.3f, 0.7f, 0.5f, 0.5f}, {0.5f, 0.8f, 0.4f, 1}, {2, 0.7f, 0}, {5, 0.6f, 0.3f},
     {0, 0.7f, 1}, {0.6f, 0.7f, 0.5f, 0, 1}, {10, 0.5f}};
-static volatile float dly_kv[6][4] = {{0.35f, 0.35f}, {0.5f, 0.4f, 0.5f}, {0.5f, 0.4f, 0.4f, 0.4f}, {0.4f, 0.4f, 0.8f, 0.5f},
-                                      {0.3f, 0.5f}, {0.4f, 0.4f, 0.4f, 0.3f}};   /* 5: Vintage digital */
+static volatile float dly_kv[7][5] = {{0.35f, 0.35f}, {0.5f, 0.4f, 0.5f}, {0.5f, 0.4f, 0.4f, 0.4f}, {0.4f, 0.4f, 0.8f, 0.5f},
+                                      {0.3f, 0.5f}, {0.4f, 0.4f, 0.4f, 0.3f},   /* 5: Vintage digital */
+                                      {0.5f, 0.4f, 12, 0.6f, 80}};              /* 6: Ice (b88): interval (semitones), blend, slice (ms); slot 4 elsewhere: Smear */
 static volatile float rev_kv[6][9] = {{0.5f, 0.6f, 0.3f, 0, 0, 0, 0, 20, 20000}, {0.5f, 20, 0.5f, 0.35f, 0, 0, 0, 20, 20000},
                                       {0.5f, 10, 0.6f, 0.35f, 0, 0, 0, 20, 20000}, {0.5f, 0.5f, 0.35f, 0, 0, 0, 0, 20, 20000},
                                       {0.6f, 0.5f, 0.6f, 0.4f, 0, 0, 0, 20, 20000},
@@ -436,7 +437,7 @@ static float ovl_cost(int inst)
                                  10.4f, 10.4f, 10.4f, 10.4f, 10.4f, 10.4f, 10.4f, 10.4f};
     static const float eq[3] = {0.7f, 0.6f, 1.0f};
     static const float mod[9] = {0.9f, 0.6f, 0.8f, 1.4f, 1.7f, 0.7f, 1.1f, 0.8f, 2.0f};
-    static const float dly[6] = {0.7f, 1.6f, 1.8f, 0.8f, 1.7f, 1.0f};
+    static const float dly[7] = {0.7f, 1.6f, 1.8f, 0.8f, 1.7f, 1.0f, 1.9f};
     static const float rev[6] = {3.1f, 6.4f, 5.1f, 2.7f, 6.1f, 9.5f}, rev_x[6] = {6.5f, 9.7f, 11.6f, 3.5f, 12.6f, 13.5f};
     int x = inst - DSP_X0;
     float tv = x < 0 ? 0.0f : x_type[x];
@@ -447,7 +448,7 @@ static float ovl_cost(int inst)
     case 3: return 20.0f;
     case 4: return eq[ovl_t(x < 0 ? eq_type : tv, 3)] * (x < 0 ? 1.0f : 1.2f);
     case 5: return mod[ovl_t(x < 0 ? mod_type : tv, 9)] * (x < 0 ? 1.0f : 1.4f);
-    case 6: return dly[ovl_t(x < 0 ? delay_type : tv, 6)] * (x < 0 ? 1.0f : 1.1f);
+    case 6: return dly[ovl_t(x < 0 ? delay_type : tv, 7)] * (x < 0 ? 1.0f : 1.1f);
     case 8: return 1.0f;                                   /* v60e: the Wah */
     default: return x < 0 ? rev[ovl_t(rev_type, 6)] : rev_x[ovl_t(tv, 6)];
     }
@@ -514,7 +515,7 @@ static void proc(const float *in, float *out_l, float *out_r, int n)
                                rev_on, 0, 0, 0, {0}, rec_tap, od_type, {0, 0, 0, 0},
                                0, {0}, 0, {0}, 0, {0}, 0, {0}, 0, {0},     /* (EQ, global EQ, mod / delay / reverb: below) */
                                cab_lcut, cab_hcut, 0, {0}, {{0, 0, {0}}}, 0, {0, 0, 0, 0, 0}, (float)(((const uint16_t[5]){384, 512, 1024, 2048, 4096})[ovl_t(cab_len, 5)]),
-                               0, 0, 0, 0};
+                               0, 0, 0, 0, {0, 0}};
         if (preset_cut) { p.cut = 1; preset_cut = 0; }     /* v59e: the first block after a preset change */
         for (int k = 0; k < DSP_BLOCKS; k++) p.order[k] = (int8_t)k;
         int cn = chain_len;                                /* v58: the chain as a list (fixed: the eight) */
@@ -534,10 +535,11 @@ static void proc(const float *in, float *out_l, float *out_r, int n)
         p.mod_lvl = mod_level; p.delay_lvl = delay_level; p.rev_lvl = rev_level; p.lvl_db = preset_level + scene_lvl[scene_cur & 3];
         for (int k = 0; k < EQ_K; k++) p.geq_k[k] = geq[k];
         int mt = (int)(mod_type + 0.5f), dt = (int)(delay_type + 0.5f), rt = (int)(rev_type + 0.5f);
-        mt = mt < 0 || mt > 8 ? 0 : mt; dt = dt < 0 || dt > 4 ? 0 : dt; rt = rt < 0 || rt > 4 ? 0 : rt;
+        mt = mt < 0 || mt > 8 ? 0 : mt; dt = dt < 0 || dt > 6 ? 0 : dt; rt = rt < 0 || rt > 5 ? 0 : rt;   /* (b88: was 4 and 4: Vintage digital and Cloud ran as Digital and Room) */
         p.mod_type = (float)mt; p.delay_type = (float)dt; p.rev_type = (float)rt;
         for (int k = 0; k < 5; k++) p.mod_k[k] = mod_kv[mt][k];
         for (int k = 0; k < 4; k++) { p.delay_k[k] = dly_kv[dt][k]; p.rev_k[k] = rev_kv[rt][k]; }
+        p.delay_kx[0] = dly_kv[dt][4];
         for (int k = 0; k < 5; k++) p.rev_kx[k] = rev_kv[rt][4 + k];
         dsp_process(in, out_l, n, &p);
         if (x0 > 0.0f || x1 > 0.0f)                        /* crossfading with the tuner's output */
@@ -758,17 +760,20 @@ static const struct { const char *key; volatile float *v; float lo, hi; uint8_t 
     {"env_mode", &mod_kv[7][3], 0, 1, 37}, {"env_mix", &mod_kv[7][4], 0, 1, 37},
     {"det_cents", &mod_kv[8][0], 0, 30, 38}, {"det_mix", &mod_kv[8][1], 0, 1, 38},
     {"delay", &delay_on, 0, 1, 0},
-    {"delay_ms", &delay_time, 20, 2000, 0}, {"delay_type", &delay_type, 0, 5, 0}, {"delay_note", &delay_note, 0, 4, 0},
-    {"delay_fb", &dly_kv[0][0], 0, 0.95f, 50}, {"delay_mix", &dly_kv[0][1], 0, 1, 50},
+    {"delay_ms", &delay_time, 20, 2000, 0}, {"delay_type", &delay_type, 0, 6, 0}, {"delay_note", &delay_note, 0, 4, 0},
+    {"delay_fb", &dly_kv[0][0], 0, 0.95f, 50}, {"delay_mix", &dly_kv[0][1], 0, 1, 50}, {"delay_smear", &dly_kv[0][4], 0, 1, 50},
+    {"ana_smear", &dly_kv[1][4], 0, 1, 51},
     {"ana_fb", &dly_kv[1][0], 0, 1.05f, 51}, {"ana_mix", &dly_kv[1][1], 0, 1, 51}, {"ana_tone", &dly_kv[1][2], 0, 1, 51},
     {"ana_mod", &dly_kv[1][3], 0, 1, 51},
     {"tape_fb", &dly_kv[2][0], 0, 1.05f, 52}, {"tape_mix", &dly_kv[2][1], 0, 1, 52}, {"tape_wow", &dly_kv[2][2], 0, 1, 52},
     {"tape_age", &dly_kv[2][3], 0, 1, 52},
     {"dmod_fb", &dly_kv[3][0], 0, 0.95f, 53}, {"dmod_mix", &dly_kv[3][1], 0, 1, 53}, {"dmod_rate", &dly_kv[3][2], 0.1f, 3, 53},
     {"dmod_depth", &dly_kv[3][3], 0, 1, 53},
-    {"rdly_fb", &dly_kv[4][0], 0, 0.95f, 54}, {"rdly_mix", &dly_kv[4][1], 0, 1, 54},
+    {"rdly_fb", &dly_kv[4][0], 0, 0.95f, 54}, {"rdly_mix", &dly_kv[4][1], 0, 1, 54}, {"rdly_smear", &dly_kv[4][4], 0, 1, 54},
     {"vdly_fb", &dly_kv[5][0], 0, 0.95f, 55}, {"vdly_mix", &dly_kv[5][1], 0, 1, 55}, {"vdly_grit", &dly_kv[5][2], 0, 1, 55},
-    {"vdly_mod", &dly_kv[5][3], 0, 1, 55},
+    {"vdly_mod", &dly_kv[5][3], 0, 1, 55}, {"vdly_smear", &dly_kv[5][4], 0, 1, 55},
+    {"ice_fb", &dly_kv[6][0], 0, 0.95f, 56}, {"ice_mix", &dly_kv[6][1], 0, 1, 56}, {"ice_interval", &dly_kv[6][2], -12, 24, 56},
+    {"ice_blend", &dly_kv[6][3], 0, 1, 56}, {"ice_slice", &dly_kv[6][4], 20, 200, 56},
     {"rev", &rev_on, 0, 1, 0}, {"rev_type", &rev_type, 0, 5, 0},
     {"rev_decay", &rev_kv[0][0], 0, 1, 70}, {"rev_tone", &rev_kv[0][1], 0, 1, 70}, {"rev_mix", &rev_kv[0][2], 0, 1, 70},
     {"hall_decay", &rev_kv[1][0], 0, 1, 71}, {"hall_pre", &rev_kv[1][1], 0, 99, 71}, {"hall_tone", &rev_kv[1][2], 0, 1, 71},
@@ -808,8 +813,8 @@ static const struct { const char *key; volatile float *v; float lo, hi; uint8_t 
     XKEY("eq3", 3, 8), XKEY("eq3", 3, 9), XKEY("eq3", 3, 10), XKEY("eq3", 3, 11), XKEY("eq3", 3, 12), XKEY("eq3", 3, 13),
     XKEY("eq3", 3, 14), XKEY("eq3", 3, 15),
     XHEAD("mod2", 4, 8), XK4("mod2", 4), XKEY("mod2", 4, 4), XHEAD("mod3", 5, 8), XK4("mod3", 5), XKEY("mod3", 5, 4),
-    XHEAD("delay2", 6, 5), XK4("delay2", 6), XKEY("delay2", 6, 4), XKEY("delay2", 6, 5),
-    XHEAD("delay3", 7, 5), XK4("delay3", 7), XKEY("delay3", 7, 4), XKEY("delay3", 7, 5),
+    XHEAD("delay2", 6, 6), XK4("delay2", 6), XKEY("delay2", 6, 4), XKEY("delay2", 6, 5), XKEY("delay2", 6, 6),
+    XHEAD("delay3", 7, 6), XK4("delay3", 7), XKEY("delay3", 7, 4), XKEY("delay3", 7, 5), XKEY("delay3", 7, 6),
     XHEAD("rev2", 8, 5), XK4("rev2", 8), XKEY("rev2", 8, 4), XKEY("rev2", 8, 5), XKEY("rev2", 8, 6), XKEY("rev2", 8, 7), XKEY("rev2", 8, 8),
     XHEAD("wah", 9, DSP_WAH_MODELS - 1), {"wah_pos", &xk[9][0], 0, 1, 109}, {"wah_mix", &xk[9][1], 0, 1, 109},
     {"wah_level", &xk[9][2], -24, 12, 109},
@@ -1338,8 +1343,8 @@ static const struct ui_param g_display[] = {
     {"Chain tiles show", &s_tiles, 0, 2, 1, UI_LIST, 0, lab_tiles},
     {"Footswitch bar", &s_bar, 0, 1, 1, UI_ONOFF, 0, 0},
     {"DSP load", &s_dsp, 0, 1, 1, UI_ONOFF, 0, 0},
-    {"Output meter", &s_home_meter, 0, 1, 1, UI_ONOFF, 0, 0},   /* b85: across the top of Home */
-    {"Scene splash", &s_scn_splash, 0, 1, 1, UI_ONOFF, 0, 0},
+    {"Output Meter", &s_home_meter, 0, 1, 1, UI_ONOFF, 0, 0},   /* b85: across the top of Home */
+    {"Scene Splash", &s_scn_splash, 0, 1, 1, UI_ONOFF, 0, 0},
     {"Battery", &s_battery, 0, 3, 1, UI_LIST, 0, lab_battery},
     {"Edited mark", &s_edited_word, 0, 1, 1, UI_LIST, 0, lab_edited},
     {"Message time", &s_msg, 0, 3, 1, UI_LIST, 0, lab_msg},
@@ -1382,8 +1387,8 @@ static const struct ui_param g_buttons[] = {
     {"Reset the buttons", 0, 0, 0, 0, UI_ACTION, 0, act_bind_reset},
 };
 static const struct ui_param g_footswitch[] = {
-    {"Switches for", &pfs_on, 0, 1, 1, UI_LIST, 0, lab_fs_scope},   /* custom: Global, or this preset's own jobs (rows below) */
-    {"Preset starts in", &pfs_mode, 0, 4, 1, UI_LIST, 0, lab_fs_start},
+    {"Switches For", &pfs_on, 0, 1, 1, UI_LIST, 0, lab_fs_scope},   /* custom: Global, or this preset's own jobs (rows below) */
+    {"Preset Starts In", &pfs_mode, 0, 4, 1, UI_LIST, 0, lab_fs_start},
     {"Tempo", &ptempo_on, 0, 1, 1, UI_LIST, 0, lab_fs_scope},
     {"Mode", &s_fs_mode, 0, 3, 1, UI_LIST, 0, lab_fs_mode},
     {"Tap both", &s_both_tap, 0, 2, 1, UI_LIST, 0, lab_both},
@@ -1398,10 +1403,10 @@ static const struct ui_param g_footswitch[] = {
     {"Stomp: right", &s_fs_r, 0, FS_LAST, 1, UI_LIST, 0, lab_fs},
     {"Long press: left", &s_fs_hl, 0, FS_LAST + 1, 1, UI_LIST, 0, lab_fsh},
     {"Long press: right", &s_fs_hr, 0, FS_LAST + 1, 1, UI_LIST, 0, lab_fsh},
-    {"Long press time", &s_fs_pt, 0, 3, 1, UI_LIST, 0, lab_fs_pt},
+    {"Long Press Time", &s_fs_pt, 0, 3, 1, UI_LIST, 0, lab_fs_pt},
     {"Wrap around", &s_wrap, 0, 1, 1, UI_ONOFF, 0, 0},
-    {"Presets: first", &s_pre_lo, 1, PRESET_COUNT, 1, UI_LIST, 0, lab_num},
-    {"Presets: last", &s_pre_hi, 1, PRESET_COUNT, 1, UI_LIST, 0, lab_num},
+    {"Presets: First", &s_pre_lo, 1, PRESET_COUNT, 1, UI_LIST, 0, lab_num},
+    {"Presets: Last", &s_pre_hi, 1, PRESET_COUNT, 1, UI_LIST, 0, lab_num},
     {"At power-on", &s_boot_preset, 0, 2, 1, UI_LIST, 0, lab_boot},
 };
 static const struct ui_param g_audio[] = {
@@ -1522,12 +1527,12 @@ __attribute__((noipa)) static const char *act_pp_delete(int k)
 }
 static const struct ui_param g_preset[] = {
     {"Output level", &s_meter_db, -30, 12, 1, UI_METER, 1, 0},       /* b78: before the master knob */
-    {"Preset level", &preset_level, -12, 12, 1, UI_DB, 0, 0},
-    {"Scenes used", &preset_scn, 1, 4, 1, UI_LIST, 0, lab_num},   /* b83 */
-    {"Scene 1 level", &scene_lvl[0], -12, 12, 1, UI_DB, 0, 0},
-    {"Scene 2 level", &scene_lvl[1], -12, 12, 1, UI_DB, 0, 0},
-    {"Scene 3 level", &scene_lvl[2], -12, 12, 1, UI_DB, 0, 0},
-    {"Scene 4 level", &scene_lvl[3], -12, 12, 1, UI_DB, 0, 0},
+    {"Preset Level", &preset_level, -12, 12, 1, UI_DB, 0, 0},
+    {"Scenes Used", &preset_scn, 1, 4, 1, UI_LIST, 0, lab_num},   /* b83 */
+    {"Scene 1 Level", &scene_lvl[0], -12, 12, 1, UI_DB, 0, 0},
+    {"Scene 2 Level", &scene_lvl[1], -12, 12, 1, UI_DB, 0, 0},
+    {"Scene 3 Level", &scene_lvl[2], -12, 12, 1, UI_DB, 0, 0},
+    {"Scene 4 Level", &scene_lvl[3], -12, 12, 1, UI_DB, 0, 0},
     {"Chain", 0, 0, 0, 0, UI_ACTION, 0, act_chain},
     {"Clear the chain", 0, 0, 0, 0, UI_ACTION, 0, act_chain_clear},
     {"Save / rename", 0, 0, 0, 0, UI_ACTION, 0, act_pp_save},
@@ -2005,6 +2010,7 @@ static void ctl_block(int b, int on, int src)              /* block b on (1), of
 static void ctl_tap(uint32_t ms, int src)                  /* a tap (tap tempo: the delay follows) */
 {
     tap_tempo(ms);
+    if (!tap_n) return;                                    /* (b88: the first press only showed the tempo) */
     int k = ctl_key_of(&delay_time);
     if (k >= 0) ctl_src_k[k] = (uint8_t)src;
 }
@@ -3002,6 +3008,23 @@ static int info_line(int i, char *l, char *v)
 /* A footswitch (side 0 left, 1 right), as Settings > Footswitches says: previous / next preset, or a block on / off */
 /* Tap tempo (a footswitch set to it): the beat is the average of the last three intervals between taps (0.1..2 s
  * apart; a longer gap starts over); the delay time = the beat x Delay > Tap note. */
+static void tempo_show(void)                             /* b88: the tempo readout: the BPM (-- before one is set) and a line per delay that is on */
+{
+    char tx[112], *o = tx;                                 /* a big readout, ~2 s, with a line per delay that is on */
+    for (int i = 0; i < 3; i++) {                          /* the delay, then its copies (instances 14, 15) */
+        int b = i ? DSP_BLOCKS + 5 + i : 6, x = b - DSP_BLOCKS;
+        if (!inst_in(b) || *inst_on(b) < 0.5f) continue;
+        static const char *const ns[5] = {"1/4", "1/8 dot", "1/8", "1/8 trip", "1/16"};
+        const char *ty = dly_label(sidx(b == 6 ? &delay_type : &x_type[x]) % 7);
+        if (o != tx) *o++ = '\n';
+        o = put(put(o, inst_nm[b]), " (");
+        for (; *ty && *ty != ' '; ty++) *o++ = *ty;         /* ("Vintage digital": Vintage) */
+        o = put(put(o, ") = "), ns[sidx(b == 6 ? &delay_note : &xk[x][5]) % 5]);
+        o = put(fmt_u(put(o, ", "), (uint32_t)(b == 6 ? delay_time : xk[x][4])), " ms");
+    }
+    *o = 0;
+    ui_tempo(tap_beat ? 60000u / tap_beat : 0u, tx);
+}
 static void tempo_set(uint32_t beat, int show)             /* a beat in ms (100..2000): the delay follows (Tap note) */
 {
     tap_beat = beat;
@@ -3013,27 +3036,14 @@ static void tempo_set(uint32_t beat, int show)             /* a beat in ms (100.
         float u = (float)tap_beat * tap_note[nt < 0 || nt > 4 ? 1 : nt];
         xk[i][4] = u < 20.0f ? 20.0f : u > 2000.0f ? 2000.0f : (float)(int)(u + 0.5f);
     }
-    if (!show) return;
-    char tx[112], *o = tx;                                 /* a big readout, ~2 s, with a line per delay that is on */
-    for (int i = 0; i < 3; i++) {                          /* the delay, then its copies (instances 14, 15) */
-        int b = i ? DSP_BLOCKS + 5 + i : 6, x = b - DSP_BLOCKS;
-        if (!inst_in(b) || *inst_on(b) < 0.5f) continue;
-        static const char *const ns[5] = {"1/4", "1/8 dot", "1/8", "1/8 trip", "1/16"};
-        const char *ty = dly_label(sidx(b == 6 ? &delay_type : &x_type[x]) % 6);
-        if (o != tx) *o++ = '\n';
-        o = put(put(o, inst_nm[b]), " (");
-        for (; *ty && *ty != ' '; ty++) *o++ = *ty;         /* ("Vintage digital": Vintage) */
-        o = put(put(o, ") = "), ns[sidx(b == 6 ? &delay_note : &xk[x][5]) % 5]);
-        o = put(fmt_u(put(o, ", "), (uint32_t)(b == 6 ? delay_time : xk[x][4])), " ms");
-    }
-    *o = 0;
-    ui_tempo(60000u / tap_beat, tx);
+    if (show) tempo_show();
 }
 __attribute__((noipa)) static void tap_tempo(uint32_t now)       /* noipa: tests call it */
 {
     uint32_t d = now - tap_last;
     tap_last = now;
-    if (d < 100u || d > 2000u) { tap_n = 0; return; }
+    if (d > 2000u) { tap_n = 0; tempo_show(); return; }   /* b88: the first press after a pause only shows the tempo (the next one, within 2 s, is the first interval) */
+    if (d < 100u) { tap_n = 0; return; }
     tap_iv[tap_n % 3] = d;
     tap_n++;
     int m = tap_n < 3 ? tap_n : 3;
@@ -3646,24 +3656,17 @@ int main(void)
             if (info_dsp > info_dsp_max) info_dsp_max = info_dsp;
             info_in_db10 = db10(s.peak[0]);
             {                                              /* b85: the output meter: the chain's average before the master knob, 0 dB = -18 dBFS; a clip light on peaks */
-                static float m_avg; static int m_clip;
+                static float m_avg; static int m_clip, m_rec, m_ph;
                 float pk = dsp_peak_take();
                 m_avg += (dsp_msq_take() - m_avg) * 0.5f;           /* (~0.2 s) */
                 int t = db10(m_avg > 0.0f ? (uint32_t)(m_avg * 2147483648.0f) : 0u) / 2;   /* (10 log10 of the mean square) */
                 int d = t <= -480 ? -30 : (t + (t < 0 ? -5 : 5)) / 10 + 18;
-                m_clip = pk >= 0.98f ? 10 : m_clip > 0 ? m_clip - 1 : 0;
+                if (pk >= 0.98f) { if (m_rec > 0) m_clip = 10; m_rec = 20; }   /* b88: CLIP only on repeated clips: a second within 2 s lights it for ~1 s */
+                else { if (m_rec > 0) m_rec--; if (m_clip > 0) m_clip--; }
+                m_ph++;
                 d = d < -30 ? -30 : d > 12 ? 12 : d;
                 s_meter_db = (float)(d + (m_clip ? 1000 : 0));      /* (>= 500: the clip light) */
-                ui_meter(d, m_clip != 0, s_home_meter > 0.5f);
-            }
-            {                                              /* b86: the Delay tiles show their subdivision while the delay follows the tapped tempo */
-                static const char *const tn[5] = {"1/4", "1/8d", "1/8", "1/8t", "1/16"};
-                for (int i = 0; i < 3; i++) {
-                    int b = i ? DSP_BLOCKS + 5 + i : 6, x = b - DSP_BLOCKS;
-                    int n = sidx(b == 6 ? &delay_note : &xk[x][5]) % 5;
-                    float dt = b == 6 ? delay_time : xk[x][4], want = (float)tap_beat * tap_note[n];
-                    ui_tile_note(b, tap_beat && dt > want - 1.5f && dt < want + 1.5f ? tn[n] : "");
-                }
+                ui_meter(d, m_clip != 0 && (m_ph & 2), s_home_meter > 0.5f);   /* (flashing: 200 ms on, 200 ms off) */
             }
             info_ovl = s.overloads; info_err = s.errors[0] + s.errors[1];
         }

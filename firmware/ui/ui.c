@@ -166,6 +166,7 @@ static void fmt_value(char *o, const struct ui_param *p, float v)
     case UI_ONOFF: put(o, v > 0.5f ? "On" : "Off"); break;
     case UI_SECS:  put(o, p->label ? p->label(iround(v * 100.0f)) : "?"); break;   /* seconds: the app's label, from the knob in % */
     case UI_CENT:  o = put_u(o, (uint32_t)iround(v < 0 ? 0 : v)); put(o, " cents"); break;
+    case UI_SEMI:  { int t = iround(v); if (t > 0) *o++ = '+'; o = put_i(o, t); put(o, t == 1 || t == -1 ? " semitone" : " semitones"); break; }   /* b88: Ice's interval */
     case UI_Q: {                                           /* 0.71, 1.4, 12.0 */
         int t = iround(v * 100.0f);
         if (t < 100) { *o++ = '0'; *o++ = '.'; two(o, t); }
@@ -893,7 +894,6 @@ static void draw_links(void)
         }
     }
 }
-static char tnote[UI_MAXB][6];                             /* b86: a tile's extra: the Delay's subdivision while it follows the tapped tempo */
 static void tile_info(int b, char *o, int w)
 {
     if (placeholder(b)) { put(o, "-"); return; }
@@ -904,12 +904,6 @@ static void tile_info(int b, char *o, int w)
     char v[36];
     fmt_value(v, &PRM(b)[0], *PRM(b)[0].v);
     const char *t = PRM(b)[0].fmt == UI_LIST ? no_slot(v) : v;
-    if (b < UI_MAXB && tnote[b][0]) {                      /* "Tape 1/8": the subdivision wins the room, the type name is cut short */
-        char f[24];
-        fit(f, t, F_SMALL, w - 19 - lcd_text_width(tnote[b], F_SMALL));
-        put(put(put(o, f), " "), tnote[b]);
-        return;
-    }
     fit(o, t, F_SMALL, w - 14);
 }
 static void tile_info2(int b, char *o, int w)              /* v58: a big tile's second line: the next control */
@@ -1162,9 +1156,11 @@ static void draw_prow(int r)                               /* a control row (r: 
         }
         return;
     }
-    int w = 116, h = ed ? 6 : 4, fw = (int)(frac(p, v) * (float)w + 0.5f);
-    lcd_fill(112, y + 13 - h / 2, fw, h, ed ? ACCENT : (p->readonly ? DIM : bcol(b)));
-    lcd_fill(112 + fw, y + 13 - h / 2, w - fw, h, TRACK);
+    int bx = 112, nw = 14 + lcd_text_width(p->name, F_BODY) + 8;   /* (b88: a long name pushes the bar right: it never runs into it) */
+    if (nw > bx) bx = nw;
+    int w = 228 - bx, h = ed ? 6 : 4, fw = (int)(frac(p, v) * (float)w + 0.5f);
+    lcd_fill(bx, y + 13 - h / 2, fw, h, ed ? ACCENT : (p->readonly ? DIM : bcol(b)));
+    lcd_fill(bx + fw, y + 13 - h / 2, w - fw, h, TRACK);
     text_right(308, y + 3, buf, ed ? ACCENT : TEXT, bg, F_BODY);
 }
 static uint32_t prow_hash(int r)
@@ -1606,7 +1602,7 @@ static void draw_splash(void)
 void ui_tempo(unsigned bpm, const char *lines)
 {
     splash_lbl = "BPM";
-    put_u(splash_bpm, bpm);
+    if (bpm) put_u(splash_bpm, bpm); else put(splash_bpm, "--");   /* (b88: no tempo yet) */
     int k = 0;
     for (; lines[k] && k < 111; k++) splash_txt[k] = lines[k];
     splash_txt[k] = 0;
@@ -1627,7 +1623,7 @@ void ui_scene_splash(int scene)                            /* b85 */
 static void meter_bar(int x0, int y, int w, int h, int db, int clip, int marks)   /* b86: one meter for Home and the Preset page: a white outline, green to 0 dB, yellow to +3, red above, a clip light */
 {
     lcd_fill(x0 - 1, y - 1, w + 2, h + 2, TEXT);
-    lcd_fill(x0, y, w, h, RGB565(96, 102, 114));
+    lcd_fill(x0, y, w, h, marks ? BG : RGB565(96, 102, 114));         /* b88: Home: the empty part is the screen itself (no grey with no signal) */
     int f = (db < -30 ? 0 : db > 12 ? 42 : db + 30) * w / 42, gw = 30 * w / 42, yw = 33 * w / 42;
     lcd_fill(x0, y, f < gw ? f : gw, h, RGB565(40, 205, 50));
     if (f > gw) lcd_fill(x0 + gw, y, (f < yw ? f : yw) - gw, h, RGB565(240, 200, 60));
@@ -1637,27 +1633,21 @@ static void meter_bar(int x0, int y, int w, int h, int db, int clip, int marks) 
         lcd_fill(tx, y, i == 2 ? 3 : 1, h, BG);
         if (!marks) break;
     }
-    if (clip) lcd_fill(x0 + w + 3, y - 1, 8, h + 2, RED);
+    if (clip && !marks) lcd_fill(x0 + w + 3, y - 1, 8, h + 2, RED);   /* (Home: the word CLIP, draw_meter) */
 }
 static int m_db = -30, m_clip, m_on = 1;
 static void draw_meter(void)
 {
     const int x0 = m_x;
     if (!x0) return;
-    int w = LCD_W / 2 - 8 - x0;                                              /* out to about the middle of the screen */
+    int cw = lcd_text_width("CLIP", F_SMALL);
+    int w = LCD_W / 2 - 8 - x0 - cw;                                         /* out to about the middle of the screen, less the room for CLIP (b88) */
     w = w > 144 ? 144 : w < 42 ? 42 : w;
-    lcd_fill(x0 - 4, 0, w + 20, ST_H, BG);
-    if (m_on) meter_bar(x0, 5, w, 10, m_db, m_clip, 1);
-}
-void ui_tile_note(int b, const char *n)
-{
-    if (b < 0 || b >= UI_MAXB) return;
-    int k = 0;
-    while (n[k] && tnote[b][k] == n[k] && k < 5) k++;
-    if (n[k] == tnote[b][k]) return;                           /* (unchanged) */
-    for (k = 0; n[k] && k < 5; k++) tnote[b][k] = n[k];
-    tnote[b][k] = 0;
-    if (!suspended && page < 0 && mode == 0 && !splash_ticks && !is_add(b) && posof(b) >= 0) draw_tile(b);
+    lcd_fill(x0 - 4, 0, w + 10 + cw, ST_H, BG);
+    if (m_on) {
+        meter_bar(x0, 5, w, 10, m_db, 0, 1);
+        if (m_clip) text(x0 + w + 6, 1, "CLIP", RED, BG, F_SMALL);          /* b88: flashes on repeated clips (the main loop decides) */
+    }
 }
 void ui_meter(int db, int clip, int on)
 {
@@ -2309,7 +2299,13 @@ int ui_footswitch(int dir)
 void ui_refresh(void)
 {
     if (suspended) return;
-    if (splash_ticks) { if (--splash_ticks) return; need_full = 1; }   /* the tempo readout: nothing else draws over it */
+    if (splash_ticks) {                                    /* the tempo readout: nothing else draws over it, but the bar below it (above 210) keeps up (b88: Tap's number, its beat) */
+        if (--splash_ticks) {
+            if (page < 0 && mode == 0) { uint32_t hb = bar_hash(); if (hb != h_bar) { draw_bar(); h_bar = hb; } }
+            return;
+        }
+        need_full = 1;
+    }
     page_clamp();                                          /* (a type change from a preset / scene / CC) */
     if (msg_ticks && --msg_ticks == 0) {                   /* the message is over */
         if (page < 0 && (mode == 0 || mode == MODE_MOVE)) { draw_bar(); h_bar = bar_hash(); }

@@ -3,7 +3,7 @@
 This branch (`custom-drives-cloud-delays`) is Michael Hallerbach's work on top of Frank's Open Stomp firmware 1.0.1. It is
 built and tested on the desktop and in the ARM emulator suites; **it has not been heard on a real pedal yet** — the new
 effects are a first pass tuned by measurement. All new DSP is written from scratch (nothing copied from SORAN or Strymon).
-No existing effect was removed, and existing presets sound the same unless noted below. Latest build: **87**.
+No existing effect was removed, and existing presets sound the same unless noted below. Latest build: **88**.
 
 Frank, thank you for the project. Everything here is a starting point: take what is useful, change what isn't.
 
@@ -28,8 +28,16 @@ the new types come after ST Drive, so old presets are unchanged:
 | 21 | JFET Boost | Boost, Level, Tone, Bass |
 | 22 | Ross Comp | Sensitivity, Ratio, Attack, Level (release fixed at 150 ms) |
 
-**Delay:** type 5 **Vintage digital** (Feedback, Mix, Grit, Mod, plus Time and Tap Note); the **Analog** type gets a Mod knob
-(0 = the old behaviour). `delay_type` is now 0..5.
+**Delay:** type 5 **Vintage digital** (Feedback, Mix, Grit, Modulation, plus Time and Tap Note); the **Analog** type gets a Modulation knob
+(0 = the old behaviour). `delay_type` is now 0..6.
+
+*Build 88:* a **Smear** knob on Digital, Analog, Reverse and Vintage digital (0 = exactly as before; up, the repeats are blurred by
+a chain of four all-pass filters, which softens the attacks without changing the level at any frequency; the repeats still come at the
+set time). New type 6 **Ice**: the repeats are pitch-shifted, and the shift stacks on every repeat (Interval −12..+24 semitones,
+Blend of the shifted repeats into the plain ones, Slice Size 20..200 ms, plus Feedback, Mix, Time, Tap Note and Level). Ice is two
+read heads crossfaded with triangular windows. The main block's Smear and Ice Slice Size share one fifth knob slot; the Delay
+copies use slot `k[6]`. Fix: since the Vintage digital delay and the Cloud reverb were added, the *main* Delay and Reverb blocks played
+Vintage digital as Digital and Cloud as Room, because a range check still stopped at 4 (the copies were fine); this is fixed in build 88.
 
 **Reverb:** type 5 **Cloud** (Decay, Pre-Delay, Mix, Tone, Low End, Diffusion, Mod; BigSky-style ambient). **Low Cut / High Cut** rows
 on every reverb type (off at 20 Hz / 20 kHz). Hall Decay now reaches about 20 s, and every reverb's Decay reads in seconds.
@@ -53,11 +61,14 @@ on the Preset page. The Preset page opens with an **Output Level** meter.
 **Footswitches:** long-press actions and a long-press time; **Presets: first / last** range for next/previous preset (global);
 per-preset footswitch and tempo settings (`pfs_*`, `ptempo_*`); "Delay: next subdivision" as a footswitch action.
 
-**Tap tempo / display:** a BPM splash on each tap with a line per delay; the bottom bar shows the tap tempo and a beat dot; the
-Delay tile on Home shows its subdivision (for example `Tape 1/8`) while it follows the tapped tempo.
+**Tap tempo / display:** a BPM splash on each tap with a line per delay; the bottom bar shows the tap tempo and a beat dot, and keeps
+updating while the splash is up. *Build 88:* the first tap press after a pause (more than 2 s) only shows the splash (the BPM, or "--" if none has been
+set, and a line per delay with its subdivision and time in ms) and changes nothing; a second press within 2 s starts the tap. It is the same from the
+footswitch, MIDI CC 64 and the USB `tap` command. Long presses and holds are unchanged. The Delay tile on Home shows the full effect name again
+(the subdivision there did not fit).
 
 **Home screen:** the preset number now sits in front of the name; an **output meter** across the top (average level: 0 dB = −18 dBFS,
-green to 0, yellow to +3, red above, black markers, red clip light on real peaks; switch: Settings › Display › Output Meter);
+green to 0, yellow to +3, red above; the empty part of the bar is transparent, with black markers only over the lit part; a flashing red **CLIP** to the right of the meter shows on repeated peaks (two peaks of 98 % of full scale or more within 2 s), and the Preset page meter keeps its red block; switch: Settings › Display › Output Meter);
 unused scenes are dimmed, the active scene is a larger yellow box, and a short **SCENE n** splash shows on a scene change
 (Settings › Display › Scene Splash).
 
@@ -71,7 +82,7 @@ reads the parameter list from the pedal needs nothing; anything with a hard-code
 
 1. **Parameter keys.** Every parameter is a named key (the same names the USB commands and the stored presets use). The new keys, with their
    ranges, are in the table at the end. Nothing was removed or renamed; only three ranges grew (below).
-2. **Type lists (enumerations):** `od_type` 0..9 → **0..22** (names above), `delay_type` 0..4 → **0..5** (…, Reverse, **Vintage digital**),
+2. **Type lists (enumerations):** `od_type` 0..9 → **0..22** (names above), `delay_type` 0..4 → **0..6** (…, Reverse, **Vintage digital**, **Ice**),
    `rev_type` 0..4 → **0..5** (…, Shimmer, **Cloud**), `cab_len` 0..4 (new; names and sample counts in the Cab table above).
 3. **Per-type knob pages.** The drive block shows a different set of knobs per `od_type` (table above); each knob is its own key
    (for example `ts9_drive`, `acpre_notch`). Delay and reverb pages gained rows (`ana_mod`, `vdly_*`, `cloud_*`, `*_lcut`, `*_hcut`).
@@ -81,7 +92,8 @@ reads the parameter list from the pedal needs nothing; anything with a hard-code
    keys and **Scenes Used** are *not* scene-able values (they are per preset); everything else follows the existing scene rules.
 7. **MIDI CC assignments:** every new key can be a CC target, except `cab_len`, `pfs_*` and `ptempo_*`.
 8. **Settings** (global, stored with the settings, not the preset): `home_meter`, `scene_splash`, `fs_press_time`, `fs_pre_lo`, `fs_pre_hi`.
-9. **Firmware version / build** is in the `ok version … build …` reply and under Settings › Info › Firmware, as before; builds on this branch go up to 87 (the build number is bumped for every delivered build).
+9. **Firmware version / build** is in the `ok version … build …` reply and under Settings › Info › Firmware, as before; builds on this branch go up to 88 (the build number is bumped for every delivered build).
+10. **Labels (build 88):** the labels on the pedal were spelled out and capitalised to match the browser (Modulation, Low Cut, High Cut, Low End, Pre-Delay, Distortion, Gain Boost, High-Pass Filter, Low-Pass Filter, Mid Frequency, Wow and Flutter, Tap Note; Settings: Preset Level, Scenes Used, Scene 1..4 Level, Output Meter, Scene Splash, Long Press Time, Preset Starts In, Switches For, Presets: First / Last). The block name "Mod" and "DRV/COMP" stay short, because the tiles are tight. A slider row moves its bar right when the name is long.
 
 ## The browser simulator ("Try it" page) — what to do on Frank's side
 
@@ -91,7 +103,7 @@ the simulator has not been rebuilt or looked at with these changes. To pick them
 
 1. Rebuild `pedal.js` / `pedal.wasm` with `sim/build.sh` (see `firmware/sim/README.md`).
 2. Regenerate `demo-flash.bin` with `tools/demo_flash.py`; the demo presets are made by the firmware in the emulator, so they pick up the new keys.
-   (`tests/emu_flash.py` was updated for the new key count — 351 keys — and the new parameter block size; `demo_flash.py` may want the same.)
+   (`tests/emu_flash.py` was updated for the new key count — 362 keys — and the new parameter block size; `demo_flash.py` may want the same.)
 3. In the simulator the DSP never runs, so the new **Output Meter** stays at its floor and the Delay tile's subdivision (which needs a tapped tempo) only
    shows if the page sends tap-tempo presses. The Settings › Display › Output Meter / Scene Splash switches work as on the pedal.
 4. Anything on the website that lists drive types, delay types or reverb types by name needs the new names (tables above).
@@ -201,3 +213,14 @@ The pedal's small screen abbreviates; **the browser should use the spelled-out n
 | `home_meter` | Output meter | Settings, Display: Output Level Meter on Home | 0/1 | Off / On |
 | `scene_splash` | Scene splash | Settings, Display: Scene Number Splash on a Scene Change | 0/1 | Off / On |
 | `fs_press_time` | Long press time | Settings, Footswitches: Long-Press Time (0.5, 0.75, 1, 1.5 s) | 0..3 | list |
+| `delay_smear` | Smear | Digital Delay: Smear | 0..1 | 0–100 % |
+| `ana_smear` | Smear | Analog Delay: Smear | 0..1 | 0–100 % |
+| `rdly_smear` | Smear | Reverse Delay: Smear | 0..1 | 0–100 % |
+| `vdly_smear` | Smear | Vintage Digital Delay: Smear | 0..1 | 0–100 % |
+| `ice_fb` | Feedback | Ice Delay: Feedback | 0..0.95 | 0–95 % |
+| `ice_mix` | Mix | Ice Delay: Mix | 0..1 | 0–100 % |
+| `ice_interval` | Interval | Ice Delay: Interval (pitch shift of each repeat) | −12..+24 | semitones |
+| `ice_blend` | Blend | Ice Delay: Blend (shifted repeats mixed into the plain ones) | 0..1 | 0–100 % |
+| `ice_slice` | Slice Size | Ice Delay: Slice Size (length of each pitch-shift slice) | 20..200 ms | ms |
+| `delay2_k6` | (Smear / Slice Size) | Delay Copy 2: fifth knob | per type | as the main block |
+| `delay3_k6` | (Smear / Slice Size) | Delay Copy 3: fifth knob | per type | as the main block |

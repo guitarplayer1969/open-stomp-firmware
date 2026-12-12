@@ -183,6 +183,7 @@ struct XMem {
 alignas(8) __attribute__((section(".tuner.dsp"))) unsigned char xraw[sizeof(XMem)];
 XMem *X;
 __attribute__((section(".looper.dly"))) float xdly_mem[2][fxt::Delay::LEN];
+__attribute__((section(".looper.sm"))) float smear_mem[3][fxt::Delay::SML];   /* b88: the delays' Smear all-passes (SDRAM: set up in dsp_init) */
 /* a delay line or reverb arena that left the chain: cleared a slice per block while it is out, so it comes back
  * silent (0: delay, 1, 2: the extra delays, 3: reverb, 4: the extra reverb) */
 constexpr uint32_t CLR_SLICE = 2048;                       /* floats a block (8 KB: ~85 ms for a 1 MB line) */
@@ -254,6 +255,8 @@ extern "C" __attribute__((optimize("Os"))) void dsp_init(float fs)
     wah.init();                                            /* v60e: the Wah block */
     gate.init(fs);
     dly.init(delay_mem, fs);
+    for (auto &m : smear_mem) for (float &v : m) v = 0.0f;
+    dly.sm = smear_mem[0];
     drv0.init();
     limiter.init(fs);
     tap_limiter.init(fs);
@@ -268,7 +271,7 @@ extern "C" __attribute__((optimize("Os"))) void dsp_init(float fs)
         X->eq[i].init(fs);
         X->mod[i].init(X->mod_mem[i], fs);
         fxt::Delay &d = X->dly[i];                         /* (its line: cleared by clear_absent, not here) */
-        d.fs = fs; d.r.b = xdly_mem[i]; d.r.mask = fxt::Delay::LEN - 1; d.r.w = 0;
+        d.fs = fs; d.r.b = xdly_mem[i]; d.r.mask = fxt::Delay::LEN - 1; d.r.w = 0; d.sm = smear_mem[1 + i];
         d.type = -1; d.amt = 0; d.send = d.mix = d.fb = 0; d.d = -1;
     }
     X->rev[0].init(X->rev_mem, fs);
@@ -456,7 +459,7 @@ void st_mod(const Ctx &c)
 void st_delay(const Ctx &c)
 {
     const dsp_params *p = c.p;
-    dly.process(pre, c.n, p->delay_on > 0.5f, (int)(p->delay_type + 0.5f), p->delay_ms, p->delay_k, c.k_ctl);
+    dly.process(pre, c.n, p->delay_on > 0.5f, (int)(p->delay_type + 0.5f), p->delay_ms, p->delay_k, c.k_ctl, p->delay_kx[0]);
     lv_dly.run(pre, c.n, p->delay_lvl, c.k_ctl, c.inv);
 }
 
@@ -485,7 +488,7 @@ void run_inst(int inst, const Ctx &c)
     case 1: drive_run(X->drv[i], x.on, x.k[0], x.k[1], x.k[2], x.type, x.k, c); break;
     case 4: X->eq[i - 2].process(pre, c.n, on, tidx(x.type, EQ_TYPES), x.k, c.k_ctl); break;
     case 5: X->mod[i - 4].process(pre, c.n, on, tidx(x.type, fxt::MOD_TYPES), x.k, c.k_ctl); X->lvl[i].run(pre, c.n, x.k[15], c.k_ctl, c.inv); break;
-    case 6: X->dly[i - 6].process(pre, c.n, on, tidx(x.type, fxt::DLY_TYPES), x.k[4], x.k, c.k_ctl); X->lvl[i].run(pre, c.n, x.k[15], c.k_ctl, c.inv); break;
+    case 6: X->dly[i - 6].process(pre, c.n, on, tidx(x.type, fxt::DLY_TYPES), x.k[4], x.k, c.k_ctl, x.k[6]); X->lvl[i].run(pre, c.n, x.k[15], c.k_ctl, c.inv); break;
     case 8: wah.run(pre, c.n, x, c.k_ctl, c.inv); break;   /* v60e */
     default: X->rev[0].process(pre, c.n, on, tidx(x.type, fxt::REV_TYPES), x.k, c.k_ctl); X->lvl[i].run(pre, c.n, x.k[15], c.k_ctl, c.inv); break;
     }

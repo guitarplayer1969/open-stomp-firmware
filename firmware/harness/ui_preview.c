@@ -245,6 +245,7 @@ int main(int argc, char **argv)
     ui_init(blocks, NBLOCKS); ui_set_presets(&ui_p); ui_set_chain(pos); ui_set_settings(groups, 8); ui_set_info(info);
     od_type = 8; amp_model = 9;
     p_load(3); drive_on = 0; ui_meter(-4, 0, 1); ui_input(0, 0, 0);                            shot(dir, "01-home");
+    ui_meter(-3, 1, 1); ui_refresh(); shot(dir, "01b-home-clip"); ui_meter(-90, 0, 1); ui_refresh(); shot(dir, "01c-home-silent"); ui_meter(-4, 0, 1);
     ui_input(1, 0, 0); ui_input(1, 0, 0);                                  shot(dir, "02-home-od-selected");
     ui_input(0, 1, 0);                                                     shot(dir, "03-odfx-page");
     ui_input(1, 0, 0); ui_input(1, 0, 0); ui_input(0, 1, 0); ui_input(1, 0, 0); shot(dir, "04-odfx-editing-gain");

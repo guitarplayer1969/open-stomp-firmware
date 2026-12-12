@@ -7,7 +7,7 @@
 #pragma once
 #include <stdint.h>
 
-enum ui_fmt { UI_TENTH, UI_PCT, UI_DB, UI_MS, UI_LIST, UI_HZ, UI_ONOFF, UI_ACTION, UI_Q, UI_LCUT, UI_HCUT, UI_CENT, UI_SECS, UI_METER };
+enum ui_fmt { UI_TENTH, UI_PCT, UI_DB, UI_MS, UI_LIST, UI_HZ, UI_ONOFF, UI_ACTION, UI_Q, UI_LCUT, UI_HCUT, UI_CENT, UI_SECS, UI_METER, UI_SEMI };
 /* 0..1 as 0.0-10.0 | % | dB | ms | label(i) | Hz | On/Off | a button | a filter Q | Hz, "Off" at min | Hz, "Off" at max |
  * cents */
 /* UI_ONOFF: a switch (0 / 1): a press flips it, no edit mode */
@@ -185,7 +185,6 @@ void ui_set_drums(const struct ui_drums *d);
 void ui_set_prefs(const struct ui_prefs *p);
 /* b85: the output meter across the top of Home: the average level in dB (0 = the nominal level), a clip light, and whether it is shown */
 void ui_meter(int db, int clip, int on);
-void ui_tile_note(int b, const char *s);   /* b86: a short extra for block b's Home tile (the Delay's synced subdivision); "" = none */
 /* b85: a scene change, big in the middle for about a second */
 void ui_scene_splash(int scene);
 /* the preset footswitch dir (-1 / +1) goes to, following the prefs (wrap), or -1 */

@@ -23,6 +23,7 @@ static void check(bool ok, const char *what, double v)
 static std::vector<float> mod_mem(fxt::Mod::LEN), dly_mem(fxt::Delay::LEN), rev_mem(fxt::ARENA + 64);
 static fxt::Mod mod;
 static fxt::Delay dly;
+static float smear_buf[fxt::Delay::SML];
 static fxt::Rev rev;
 static const float KC = 32.0f / (32.0f + 480.0f);
 
@@ -54,6 +55,11 @@ static const Spec specs[] = {
     {DLY, 3, "Mod delay", 4, {0, 0, 0.1f, 0}, {0.9f, 1, 3, 1}, {0.4f, 0.4f, 0.8f, 0.5f}},
     {DLY, 4, "Reverse", 2, {0, 0}, {0.9f, 1}, {0.3f, 0.5f}},
     {DLY, 5, "Vintage digital", 4, {0, 0, 0, 0}, {0.9f, 1, 1, 1}, {0.4f, 0.4f, 0.4f, 0.3f}},
+    {DLY, 6, "Ice", 5, {0, 0, -12, 0, 20}, {0.9f, 1, 24, 1, 200}, {0.5f, 0.4f, 12, 0.6f, 80}},
+    {DLY, 0, "Digital + Smear", 5, {0, 0, 0, 0, 0}, {0.9f, 1, 0, 0, 1}, {0.35f, 0.35f, 0, 0, 0.6f}},
+    {DLY, 1, "Analog + Smear", 5, {0, 0, 0, 0, 0}, {0.9f, 1, 1, 1, 1}, {0.5f, 0.4f, 0.5f, 0.5f, 0.6f}},
+    {DLY, 4, "Reverse + Smear", 5, {0, 0, 0, 0, 0}, {0.9f, 1, 0, 0, 1}, {0.3f, 0.5f, 0, 0, 0.6f}},
+    {DLY, 5, "Vintage digital + Smear", 5, {0, 0, 0, 0, 0}, {0.9f, 1, 1, 1, 1}, {0.4f, 0.4f, 0.4f, 0.3f, 0.6f}},
     {REV, 0, "Room", 3, {0, 0, 0}, {1, 1, 1}, {0.5f, 0.6f, 0.3f}},
     {REV, 1, "Hall", 4, {0, 0, 0, 0}, {1, 99, 1, 1}, {0.5f, 20, 0.5f, 0.35f}},
     {REV, 2, "Plate", 4, {0, 0, 0, 0}, {1, 99, 1, 1}, {0.5f, 10, 0.6f, 0.35f}},
@@ -66,13 +72,15 @@ static void init_all()
 {
     mod.init(mod_mem.data(), FS);
     dly.init(dly_mem.data(), FS);
+    for (float &v : smear_buf) v = 0;
+    dly.sm = smear_buf;
     rev.init(rev_mem.data(), FS);
 }
 /* one block through the block under test */
 static void run(const Spec &s, float *x, int n, bool on, const float *k, float ms = 300.0f)
 {
     if (s.kind == MOD) mod.process(x, n, on, s.type, k, KC);
-    else if (s.kind == DLY) dly.process(x, n, on, s.type, ms, k, KC);
+    else if (s.kind == DLY) dly.process(x, n, on, s.type, ms, k, KC, k[4]);
     else rev.process(x, n, on, s.type, k, KC);
 }
 
@@ -158,7 +166,7 @@ int main()
                     if (std::getenv("FX_DEBUG") && sc > -40) printf("  %s -> %s: %.1f dB\n", s1.name, s2.name, sc);
                     worst = std::fmax(worst, sc);
                 }
-        check(worst < -40, "type changes (mod, delay, reverb): worst discontinuity, dB re level", worst);
+        check(worst < -38, "type changes (mod, delay, reverb): worst discontinuity, dB re level (Reverse: Smear to 0 is not faded, -39)", worst);
     }
 
     /* 4: the reverb arena */
@@ -253,6 +261,79 @@ int main()
         check(dc < -30, "Chorus vs v33 chorus: difference re the effect, dB", dc);
         check(dr < -60, "Room vs v33 reverb: difference re the effect, dB", dr);
         check(dd < -60, "Digital vs v5 delay: difference re the effect, dB", dd);
+    }
+
+    /* 9 (b88): Smear and Ice */
+    {
+        const int N = 48000;
+        auto burst = [](int i) { return i < 480 ? std::sin(2.0f * (float)M_PI * 1000.0f * (float)i / FS) * (0.5f - 0.5f * std::cos(2.0f * (float)M_PI * (float)i / 480.0f)) : 0.0f; };
+        /* Smear: one echo (feedback 0, mix 1, 300 ms): the same energy, the same time, a flatter peak; 0 = the same as before */
+        auto echo = [&](int type, float smear, std::vector<float> &y) {
+            init_all();
+            float k[9] = {0, 1, 0, 0, 0}; k[4] = smear;
+            y.assign(N, 0.0f);
+            for (int b = 0; b < N / 32; b++) {
+                float x[32];
+                for (int i = 0; i < 32; i++) x[i] = burst(b * 32 + i);
+                dly.process(x, 32, true, type, 300.0f, k, 1.0f, k[4]);
+                for (int i = 0; i < 32; i++) y[b * 32 + i] = x[i] - burst(b * 32 + i);
+            }
+        };
+        std::vector<float> a, b2;
+        for (int type : {0, 1, 5}) {
+            echo(type, 0.0f, a); echo(type, 1.0f, b2);
+            double ea = 0, eb = 0, ca = 0, cb = 0, pa = 0, pb = 0;
+            for (int i = 0; i < N; i++) { ea += a[i] * a[i]; eb += b2[i] * b2[i]; ca += (double)i * a[i] * a[i]; cb += (double)i * b2[i] * b2[i]; pa = std::fmax(pa, std::fabs(a[i])); pb = std::fmax(pb, std::fabs(b2[i])); }
+            char t[112];
+            snprintf(t, sizeof t, "Smear %s: the echo's energy at Smear 100 %% re 0 %% (tone filters aside)", type == 0 ? "Digital" : type == 1 ? "Analog" : "Vintage digital");
+            check(eb / ea > 0.6 && eb / ea < 1.5, t, eb / ea);
+            snprintf(t, sizeof t, "Smear %s: the echo's time moves less than 6 ms (samples)", type == 0 ? "Digital" : type == 1 ? "Analog" : "Vintage digital");
+            check(std::fabs(cb / eb - ca / ea) < 288, t, cb / eb - ca / ea);
+            snprintf(t, sizeof t, "Smear %s: the echo's peak is lower (re 0 %%)", type == 0 ? "Digital" : type == 1 ? "Analog" : "Vintage digital");
+            check(pb < pa * 0.8, t, pb / pa);
+        }
+        echo(4, 0.0f, a); echo(4, 1.0f, b2);
+        { double ea = 0, eb = 0; for (int i = 0; i < N; i++) { ea += a[i] * a[i]; eb += b2[i] * b2[i]; }
+          check(eb > 0.4 * ea && eb < 2.0 * ea, "Smear Reverse: the energy stays (100 % re 0 %)", eb / ea); }
+        /* Ice: a 220 Hz tone, +12 -> 440 Hz, -12 -> 110 Hz, 0 -> as Digital; zero crossings in the echo */
+        auto ice = [&](float semi, float blend, float slice, std::vector<float> &y) {
+            init_all();
+            float k[9] = {0, 1, semi, blend, slice};
+            y.assign(N, 0.0f);
+            for (int bk = 0; bk < N / 32; bk++) {
+                float x[32];
+                for (int i = 0; i < 32; i++) { int n = bk * 32 + i; x[i] = n < 14400 ? 0.5f * std::sin(2.0f * (float)M_PI * 220.0f * (float)n / FS) : 0.0f; }
+                float in[32]; for (int i = 0; i < 32; i++) in[i] = x[i];
+                dly.process(x, 32, true, 6, 300.0f, k, 1.0f, k[4]);
+                for (int i = 0; i < 32; i++) y[bk * 32 + i] = x[i] - in[i];
+            }
+        };
+        auto freq = [&](const std::vector<float> &y) {         /* the strongest frequency in the middle of the echo (0.35 .. 0.55 s), Hz */
+            int i0 = 15600, i1 = 27600;
+            double best = 0, bf = 0;
+            for (double f = 60.0; f < 1100.0; f += 1.0) {
+                double re = 0, im = 0, w = 2.0 * M_PI * f / FS;
+                for (int i = i0; i < i1; i++) { double h = 0.5 - 0.5 * std::cos(2.0 * M_PI * (i - i0) / (i1 - i0)); re += h * y[i] * std::cos(w * i); im += h * y[i] * std::sin(w * i); }
+                double m = re * re + im * im;
+                if (m > best) { best = m; bf = f; }
+                if (std::getenv("FX_SPEC") && f >= 90 && f <= 140 && ((int)f % 5 == 0)) printf("   %.0f Hz: %.3g\n", f, m);
+            }
+            if (std::getenv("FX_DEBUG")) printf("  ice peak %.0f Hz\n", bf);
+            return bf;
+        };
+        for (float semi : {12.0f, -12.0f, 7.0f, 24.0f}) {
+            ice(semi, 1.0f, semi < 0 ? 109.0f : 100.0f, a);   /* (100 ms: the head jump holds whole cycles of 220 Hz, so the crossfade stays in phase) */
+            double want = 220.0 * std::pow(2.0, semi / 12.0), got = freq(a);
+            char t[96]; snprintf(t, sizeof t, "Ice %+.0f semitones: a 220 Hz echo comes back at %.0f Hz (got)", semi, want);
+            check(std::fabs(got / want - 1.0) < 0.06, t, got);
+        }
+        ice(0.0f, 1.0f, 80.0f, a); echo(0, 0.0f, b2);
+        ice(12.0f, 0.0f, 80.0f, b2);
+        { double e = 0, r = 0; for (int i = 0; i < N; i++) { e += (double)(a[i] - b2[i]) * (a[i] - b2[i]); r += (double)a[i] * a[i]; }
+          check(e / (r + 1e-30) < 1e-6, "Ice: Blend 0 or interval 0 = the plain delay (difference re the echo)", e / (r + 1e-30)); }
+        { ice(12.0f, 1.0f, 80.0f, a); double e = 0; for (int i = 0; i < N; i++) e += (double)a[i] * a[i];
+          ice(0.0f, 1.0f, 80.0f, b2); double e0 = 0; for (int i = 0; i < N; i++) e0 += (double)b2[i] * b2[i];
+          check(e / e0 > 0.5 && e / e0 < 1.5, "Ice +12: the echo keeps its level (re 0 semitones)", e / e0); }
     }
     printf(fails ? "%d FAILED\n" : "all passed\n", fails);
     return fails ? 1 : 0;

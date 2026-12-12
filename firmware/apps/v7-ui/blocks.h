@@ -41,17 +41,17 @@ static const struct ui_param od10[] = {OD_TYPE, OD_K(10, 0, "Gain"), OD_K(10, 1,
 static const struct ui_param od11[] = {OD_TYPE, OD_K(11, 0, "Drive"), OD_K(11, 1, "Tone"), OD_K(11, 2, "Level")};
 static const struct ui_param od12[] = {OD_TYPE, OD_K(12, 0, "Level"), OD_K(12, 1, "Tone"), OD_K(12, 2, "Gain")};
 static const struct ui_param od13[] = {OD_TYPE, OD_K(13, 0, "Volume"), OD_K(13, 1, "Drive"), OD_K(13, 2, "Tone")};
-static const struct ui_param od14[] = {OD_TYPE, OD_K(14, 0, "Dist"), OD_K(14, 1, "Filter"), OD_K(14, 2, "Volume")};
+static const struct ui_param od14[] = {OD_TYPE, OD_K(14, 0, "Distortion"), OD_K(14, 1, "Filter"), OD_K(14, 2, "Volume")};
 static const struct ui_param od15[] = {OD_TYPE, OD_K(15, 0, "Volume"), OD_K(15, 1, "Tone"), OD_K(15, 2, "Sustain")};
-static const struct ui_param od16[] = {OD_TYPE, OD_K(16, 0, "Gain boost"), OD_K(16, 1, "Volume")};
+static const struct ui_param od16[] = {OD_TYPE, OD_K(16, 0, "Gain Boost"), OD_K(16, 1, "Volume")};
 static const struct ui_param od17[] = {OD_TYPE, OD_K(17, 0, "Volume"), OD_K(17, 1, "Gain"), OD_K(17, 2, "Bass"), OD_K(17, 3, "Treble")};
 LABELS2(offon_label, "Off", "On")
-static const struct ui_param od18[] = {OD_TYPE, OD_K(18, 0, "Gain"), OD_K(18, 1, "HPF"), OD_K(18, 2, "LPF"), OD_K(18, 3, "Output")};
+static const struct ui_param od18[] = {OD_TYPE, OD_K(18, 0, "Gain"), OD_K(18, 1, "High-Pass Filter"), OD_K(18, 2, "Low-Pass Filter"), OD_K(18, 3, "Output")};
 static const struct ui_param od19[] = {OD_TYPE, OD_K(19, 0, "Volume"), OD_K(19, 1, "Bass"), OD_K(19, 2, "Treble"),
-                                       {"Low cut", &od_k[19][3], 0, 1, 1, UI_LIST, 0, offon_label}};
+                                       {"Low Cut", &od_k[19][3], 0, 1, 1, UI_LIST, 0, offon_label}};
 static const struct ui_param od20[] = {OD_TYPE, OD_K(20, 0, "Gain"), OD_K(20, 1, "Volume"), OD_K(20, 2, "Bass"), OD_K(20, 3, "Mid"),
-                                       OD_K(20, 4, "Mid freq"), OD_K(20, 5, "Presence"), OD_K(20, 6, "Treble"),
-                                       OD_K(20, 7, "Notch (0 = off)")};
+                                       OD_K(20, 4, "Mid Frequency"), OD_K(20, 5, "Presence"), OD_K(20, 6, "Treble"),
+                                       OD_K(20, 7, "Notch (0 = Off)")};
 static const struct ui_param od21[] = {OD_TYPE, OD_K(21, 0, "Boost"), OD_K(21, 1, "Level"), OD_K(21, 2, "Tone"), OD_K(21, 3, "Bass")};
 static const struct ui_param od22[] = {OD_TYPE, OD_K(22, 0, "Sensitivity"), OD_K(22, 1, "Ratio"), OD_K(22, 2, "Attack"), OD_K(22, 3, "Level")};
 static const struct ui_param *od_rows(int t, uint8_t *n)   /* type t's rows (v58: the copies use them too) */
@@ -74,8 +74,8 @@ static const struct ui_param cab_params[] = {
     {"IR", &cab_ir, 0, M_COUNT - 1, 1, UI_LIST, 0, ir_label},          /* saved slots, USB upload */
     {"Level", &cab_level, -24, 12, 1, UI_DB, 0, 0},
     /* v39: the IR's own low / high cut (12 dB/oct; "Off" at the ends), apart from the EQ block */
-    {"Low cut", &cab_lcut, 20, 1000, 0.06f, UI_LCUT, 0, 0},
-    {"High cut", &cab_hcut, 1000, 20000, 0.06f, UI_HCUT, 0, 0},
+    {"Low Cut", &cab_lcut, 20, 1000, 0.06f, UI_LCUT, 0, 0},
+    {"High Cut", &cab_hcut, 1000, 20000, 0.06f, UI_HCUT, 0, 0},
     {"Length", &cab_len, 0, 4, 1, UI_LIST, 0, ir_len_label},          /* how much of the IR plays: 384 / 512 / 1024 / 2048 / 4096 samples; less is cheaper (DSP) */
 };
 /* v37: Model (then Variant, when the model has more than one) instead of the slot list (main.c "Model / Variant") */
@@ -106,13 +106,13 @@ static const char *eq_label(int i)
 #define EQ_DB(name, v, r) {name, v, -(r), r, 1, UI_DB, 0, 0}
 #define EQ_Q(name, v) {name, v, 0.3f, 6, 0.08f, UI_Q, 0, 0}
 #define PAR_ROWS(a) \
-    {"Low cut", &a[0], 20, 1000, 0.06f, UI_LCUT, 0, 0}, \
+    {"Low Cut", &a[0], 20, 1000, 0.06f, UI_LCUT, 0, 0}, \
     EQ_DB("Bass", &a[1], 15), EQ_HZ("Bass Hz", &a[2], 40, 500), \
     EQ_DB("Low mid", &a[3], 15), EQ_HZ("Low mid Hz", &a[4], 50, 1000), EQ_Q("Low mid Q", &a[5]), \
     EQ_DB("Mid", &a[6], 15), EQ_HZ("Mid Hz", &a[7], 150, 5000), EQ_Q("Mid Q", &a[8]), \
     EQ_DB("High mid", &a[9], 15), EQ_HZ("High mid Hz", &a[10], 800, 12000), EQ_Q("High mid Q", &a[11]), \
     EQ_DB("Treble", &a[12], 15), EQ_HZ("Treble Hz", &a[13], 1000, 10000), \
-    {"High cut", &a[14], 1000, 20000, 0.06f, UI_HCUT, 0, 0}, EQ_DB("Level", &a[15], 12)
+    {"High Cut", &a[14], 1000, 20000, 0.06f, UI_HCUT, 0, 0}, EQ_DB("Level", &a[15], 12)
 /* EQ presets: a Preset row per type (and for the global EQ). Turning it applies a curve at once (heard while turning);
  * "Flat" (entry 1) resets. It shows the preset the values match, or "Custom" (0: not in the list, so not pickable).
  * eq_presets_poll() (main loop) applies and matches. Rows: knob values in eq_design.h order; [0] is "Custom". */
@@ -291,27 +291,31 @@ static const struct ui_param *mod_rows(int t, uint8_t *n)
     return pg[t];
 }
 static const struct ui_param *mod_variant(uint8_t *n) { return mod_rows((int)(mod_type + 0.5f), n); }
-LABELS2(dly_label, "Digital", "Analog", "Tape", "Mod", "Reverse", "Vintage digital")
+LABELS2(dly_label, "Digital", "Analog", "Tape", "Mod", "Reverse", "Vintage digital", "Ice")
 LABELS2(note_label, "1/4", "Dotted 1/8", "1/8", "1/8 triplet", "1/16")
-#define DLY_TYPE {"Type", &delay_type, 0, 5, 1, UI_LIST, 0, dly_label}
+#define DLY_TYPE {"Type", &delay_type, 0, 6, 1, UI_LIST, 0, dly_label}
+#define DLY_SMEAR(t) PCT("Smear", &dly_kv[t][4])                /* b88: all-pass blur on the repeats (0: none) */
 #define DLY_TIME {"Time", &delay_time, 20, 2000, 10, UI_MS, 0, 0}
-#define DLY_NOTE {"Tap note", &delay_note, 0, 4, 1, UI_LIST, 0, note_label}
+#define DLY_NOTE {"Tap Note", &delay_note, 0, 4, 1, UI_LIST, 0, note_label}
 #define DLY_FB(t, hi) {"Feedback", &dly_kv[t][0], 0, hi, 0.02f, UI_PCT, 0, 0}
-static const struct ui_param dly0[] = {DLY_TYPE, DLY_TIME, DLY_FB(0, 0.95f), PCT("Mix", &dly_kv[0][1]), DLY_NOTE, LVL_DLY};
+static const struct ui_param dly0[] = {DLY_TYPE, DLY_TIME, DLY_FB(0, 0.95f), PCT("Mix", &dly_kv[0][1]), DLY_SMEAR(0), DLY_NOTE, LVL_DLY};
 static const struct ui_param dly1[] = {DLY_TYPE, DLY_TIME, DLY_FB(1, 1.05f), PCT("Mix", &dly_kv[1][1]), PCT("Tone", &dly_kv[1][2]),
-                                       PCT("Mod", &dly_kv[1][3]), DLY_NOTE, LVL_DLY};
-static const struct ui_param dly2[] = {DLY_TYPE, DLY_TIME, DLY_FB(2, 1.05f), PCT("Mix", &dly_kv[2][1]), PCT("Wow/flutter", &dly_kv[2][2]),
+                                       PCT("Modulation", &dly_kv[1][3]), DLY_SMEAR(1), DLY_NOTE, LVL_DLY};
+static const struct ui_param dly2[] = {DLY_TYPE, DLY_TIME, DLY_FB(2, 1.05f), PCT("Mix", &dly_kv[2][1]), PCT("Wow and Flutter", &dly_kv[2][2]),
                                        PCT("Age", &dly_kv[2][3]), DLY_NOTE, LVL_DLY};
 static const struct ui_param dly3[] = {DLY_TYPE, DLY_TIME, DLY_FB(3, 0.95f), PCT("Mix", &dly_kv[3][1]), RATE(&dly_kv[3][2], 0.1f, 3),
                                        PCT("Depth", &dly_kv[3][3]), DLY_NOTE, LVL_DLY};
-static const struct ui_param dly4[] = {DLY_TYPE, DLY_TIME, DLY_FB(4, 0.95f), PCT("Mix", &dly_kv[4][1]), DLY_NOTE, LVL_DLY};
+static const struct ui_param dly4[] = {DLY_TYPE, DLY_TIME, DLY_FB(4, 0.95f), PCT("Mix", &dly_kv[4][1]), DLY_SMEAR(4), DLY_NOTE, LVL_DLY};
 static const struct ui_param dly5[] = {DLY_TYPE, DLY_TIME, DLY_FB(5, 0.95f), PCT("Mix", &dly_kv[5][1]), PCT("Grit", &dly_kv[5][2]),
-                                       PCT("Mod", &dly_kv[5][3]), DLY_NOTE, LVL_DLY};
+                                       PCT("Modulation", &dly_kv[5][3]), DLY_SMEAR(5), DLY_NOTE, LVL_DLY};
+static const struct ui_param dly6[] = {DLY_TYPE, DLY_TIME, DLY_FB(6, 0.95f), PCT("Mix", &dly_kv[6][1]),
+                                       {"Interval", &dly_kv[6][2], -12, 24, 1, UI_SEMI, 0, 0}, PCT("Blend", &dly_kv[6][3]),
+                                       {"Slice Size", &dly_kv[6][4], 20, 200, 5, UI_MS, 0, 0}, DLY_NOTE, LVL_DLY};   /* b88: Ice */
 static const struct ui_param *dly_rows(int t, uint8_t *n)
 {
-    static const struct ui_param *const pg[6] = {dly0, dly1, dly2, dly3, dly4, dly5};
-    static const uint8_t cnt[6] = {6, 8, 8, 8, 6, 8};
-    if (t < 0 || t > 5) t = 0;
+    static const struct ui_param *const pg[7] = {dly0, dly1, dly2, dly3, dly4, dly5, dly6};
+    static const uint8_t cnt[7] = {7, 9, 8, 8, 7, 9, 9};
+    if (t < 0 || t > 6) t = 0;
     *n = cnt[t];
     return pg[t];
 }
@@ -347,9 +351,9 @@ static const char *rev_dec2(int p) { return sec_label(2, p); }
 static const char *rev_dec3(int p) { return sec_label(3, p); }
 static const char *rev_dec4(int p) { return sec_label(4, p); }
 static const char *rev_dec5(int p) { return sec_label(5, p); }
-#define REV_LCUT(t) {"Low cut", &rev_kv[t][7], 20, 1000, 0.06f, UI_LCUT, 0, 0}
-#define REV_HCUT(t) {"High cut", &rev_kv[t][8], 1000, 20000, 0.06f, UI_HCUT, 0, 0}
-#define PRE(t) {"Pre-delay", &rev_kv[t][1], 0, 99, 2, UI_MS, 0, 0}
+#define REV_LCUT(t) {"Low Cut", &rev_kv[t][7], 20, 1000, 0.06f, UI_LCUT, 0, 0}
+#define REV_HCUT(t) {"High Cut", &rev_kv[t][8], 1000, 20000, 0.06f, UI_HCUT, 0, 0}
+#define PRE(t) {"Pre-Delay", &rev_kv[t][1], 0, 99, 2, UI_MS, 0, 0}
 static const struct ui_param rev0[] = {REV_TYPE, DECAY(0), TENTH("Tone", &rev_kv[0][1]), PCT("Mix", &rev_kv[0][2]), REV_LCUT(0), REV_HCUT(0), LVL_REV};
 static const struct ui_param rev1[] = {REV_TYPE, DECAY(1), PRE(1), TENTH("Tone", &rev_kv[1][2]), PCT("Mix", &rev_kv[1][3]), REV_LCUT(1), REV_HCUT(1), LVL_REV};
 static const struct ui_param rev2[] = {REV_TYPE, DECAY(2), PRE(2), TENTH("Tone", &rev_kv[2][2]), PCT("Mix", &rev_kv[2][3]), REV_LCUT(2), REV_HCUT(2), LVL_REV};
@@ -357,8 +361,8 @@ static const struct ui_param rev3[] = {REV_TYPE, DECAY(3), TENTH("Tone", &rev_kv
 static const struct ui_param rev4[] = {REV_TYPE, DECAY(4), PCT("Shimmer", &rev_kv[4][1]), TENTH("Tone", &rev_kv[4][2]),
                                        PCT("Mix", &rev_kv[4][3]), REV_LCUT(4), REV_HCUT(4), LVL_REV};
 static const struct ui_param rev5[] = {REV_TYPE, DECAY(5), PRE(5), PCT("Mix", &rev_kv[5][3]),
-                                       TENTH("Tone", &rev_kv[5][2]), TENTH("Low end", &rev_kv[5][4]),
-                                       PCT("Diffusion", &rev_kv[5][5]), PCT("Mod", &rev_kv[5][6]), REV_LCUT(5), REV_HCUT(5), LVL_REV};   /* BigSky's order */
+                                       TENTH("Tone", &rev_kv[5][2]), TENTH("Low End", &rev_kv[5][4]),
+                                       PCT("Diffusion", &rev_kv[5][5]), PCT("Modulation", &rev_kv[5][6]), REV_LCUT(5), REV_HCUT(5), LVL_REV};   /* BigSky's order */
 static const struct ui_param *rev_rows(int t, uint8_t *n)
 {
     static const struct ui_param *const pg[6] = {rev0, rev1, rev2, rev3, rev4, rev5};

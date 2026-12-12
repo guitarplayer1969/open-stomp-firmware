@@ -290,8 +290,8 @@ inline __attribute__((optimize("Os"))) void Mod::run(const float *x, int n)
 }
 
 /* ====================================== Delay ====================================== */
-enum { DLY_DIGITAL, DLY_ANALOG, DLY_TAPE, DLY_MOD, DLY_REVERSE, DLY_VINTAGE, DLY_TYPES };
-constexpr int DLY_K = 4;
+enum { DLY_DIGITAL, DLY_ANALOG, DLY_TAPE, DLY_MOD, DLY_REVERSE, DLY_VINTAGE, DLY_ICE, DLY_TYPES };
+constexpr int DLY_K = 5;      /* feedback, mix, the type's two own, then its fifth: Smear (Digital, Analog, Reverse, Vintage digital) or Ice's Slice size */
 constexpr float DLY_MAX_MS = 2000.0f;
 
 struct Delay {
@@ -302,6 +302,30 @@ struct Delay {
     Lfo l1, l2;
     float lp = 0, hpz = 0, hpx = 0, ph = 0, held = 0;
     uint32_t quiet = 0;                                     /* v59h: samples off with the repeats below -100 dB */
+    /* b88 Smear: four all-passes (lattice form, lengths 89 + 137 + 211 + 263 samples) in the repeats' path: each pass
+     * blurs the attack a little more, the level at every frequency stays. Off (0): not run at all (the repeats are the
+     * same as before). On: the read goes SML samples earlier, so the repeats still come at the set time. */
+    static constexpr int SML = 700;
+    static constexpr int SMX = 2800;                        /* the switch-on crossfade, samples */
+    float *sm = nullptr;                                    /* SML floats (SDRAM), set by the owner */
+    int si[4] = {0, 0, 0, 0};
+    float smg = 0.0f;                                       /* the all-passes' coefficient: glided across each block */
+    int fc = 0;                                             /* samples since it was switched on: crossfades in from the plain repeats while the all-passes fill */
+    bool smw = false;
+    void sm_clear() { if (sm) for (int i = 0; i < SML; i++) sm[i] = 0.0f; for (int s = 0; s < 4; s++) si[s] = 0; fc = 0; }
+    inline float smear(float x, float g)
+    {
+        static constexpr int L[4] = {89, 137, 211, 263};
+        float *b = sm;
+        for (int s = 0; s < 4; s++) {
+            int j = si[s];
+            float wd = b[j], w = x - g * wd;
+            b[j] = w; x = g * w + wd;
+            si[s] = ++j >= L[s] ? 0 : j;
+            b += L[s];
+        }
+        return x;
+    }
 
     void init(float *mem, float f) { fs = f; r.init(mem, LEN); type = -1; amt = 0; send = mix = fb = 0; d = -1; quiet = 0; }
     __attribute__((optimize("Os"))) void reset(int t, const float *kn)
@@ -309,10 +333,14 @@ struct Delay {
         type = t;
         for (int i = 0; i < DLY_K; i++) kk[i] = kn[i];
         l1 = Lfo(); l2 = Lfo(); lp = hpz = hpx = 0; ph = 0; held = 0;
+        sm_clear(); smw = false;
     }
     /* on: feed it (off: the repeats ring out); ms: delay time; kn: feedback, mix, then the type's own */
-    __attribute__((optimize("Os"))) void process(float *x, int n, bool on, int t, float ms, const float *kn, float k)
+    __attribute__((optimize("Os"))) void process(float *x, int n, bool on, int t, float ms, const float *kn0, float k, float k5 = 0.0f)
     {
+        float kn[DLY_K];                                    /* (b88: the type's fifth knob comes separately) */
+        for (int i = 0; i < 4; i++) kn[i] = kn0[i];
+        kn[4] = k5;
         if (t < 0 || t >= DLY_TYPES) t = DLY_DIGITAL;
         if (type < 0) reset(t, kn);
         if (t == type) for (int i = 0; i < DLY_K; i++) kk[i] += (kn[i] - kk[i]) * k;   /* (fading out: frozen) */
@@ -346,6 +374,26 @@ struct Delay {
         /* Vintage digital: Grit = bit depth and sample rate of the repeats together (24 bit / 48 kHz .. 8 bit / ~8 kHz),
          * Mod = chorus on the repeats (depth 0 .. 2 ms, rate 0.5 .. 1.5 Hz) */
         float vg = type == DLY_VINTAGE ? clampf(kk[2], 0.0f, 1.0f) : 0.0f, vm = type == DLY_VINTAGE ? clampf(kk[3], 0.0f, 1.0f) : 0.0f;
+        /* Smear (b88): the repeats' all-pass blur; Ice: kk[2] = the interval in semitones (-12 .. +24), kk[3] = blend of the
+         * shifted repeats into the others, kk[4] = the slice, ms. */
+        bool smt = type == DLY_DIGITAL || type == DLY_ANALOG || type == DLY_REVERSE || type == DLY_VINTAGE;
+        float sg = smt && sm ? clampf(kk[4], 0.0f, 1.0f) * 0.75f : 0.0f;
+        bool son = sg > 0.004f;
+        if (!son && smw) sm_clear();
+        smw = son;
+        float sg0 = smg;
+        smg = son ? sg : 0.0f;
+        float rw = clampf(kk[4] * 30.0f, 0.0f, 1.0f);           /* (Reverse has no delay to give back: its smear blends in over the first 3 %) */
+        float dc = son && type != DLY_REVERSE ? (float)SML : 0.0f;
+        float ice_r = 1.0f, ice_s = 1.0f, ice_b = 0.0f;
+        if (type == DLY_ICE) {
+            ice_r = osm::exp2(clampf(kk[2], -12.0f, 24.0f) * (1.0f / 12.0f));
+            ice_b = clampf(kk[3], 0.0f, 1.0f);
+            float dv = ice_r > 1.0f ? ice_r - 1.0f : 1.0f - ice_r, sl = clampf(kk[4], 20.0f, 200.0f) * 0.001f * fs;
+            float lim = dv > 0.001f ? 2.0f * (d - 2.0f) / dv : sl;   /* (the sweep must fit inside the delay time) */
+            ice_s = sl < lim ? sl : lim;
+            if (ice_s < 64.0f) ice_s = 64.0f;
+        }
         float vsr = osm::exp2(-2.6f * vg), vq = osm::exp2(23.0f - 16.0f * vg), vc = onepole(0.42f * fs * vsr, fs);
         if (type == DLY_VINTAGE) { mdep = 0.002f * fs * vm; l1.block(0.5f + vm, n, fs); }
         for (int i = 0; i < n; i++) {
@@ -354,7 +402,9 @@ struct Delay {
             float wet;
             switch (type) {
             case DLY_ANALOG: {
-                float e = r.read(d + (0.0004f + 0.0026f * amod) * fs * (1.0f + l1.at(i)) + 1.0f);   /* 0.4 .. 3 ms */
+                float po = d + (0.0004f + 0.0026f * amod) * fs * (1.0f + l1.at(i)) + 1.0f;                  /* 0.4 .. 3 ms */
+                float e = r.read(po - dc);
+                if (son) { float v = smear(e, sg0 + (sg - sg0) * f); if (fc < SMX) { float w = (float)fc++ * (1.0f / (float)SMX); v = v * w + r.read(po) * (1.0f - w); } e = v; }
                 lp += c_lp * (e - lp);
                 float hpo = lp - hpz; hpz += c_hp * hpo;        /* (a gentle high-pass keeps the loop clean) */
                 r.push(sat(in + g * hpo));
@@ -376,7 +426,9 @@ struct Delay {
                 break;
             }
             case DLY_VINTAGE: {
-                float e = r.read(d + mdep * (1.0f + l1.at(i)) + 1.0f);
+                float po = d + mdep * (1.0f + l1.at(i)) + 1.0f;
+                float e = r.read(po - dc);
+                if (son) { float v = smear(e, sg0 + (sg - sg0) * f); if (fc < SMX) { float w = (float)fc++ * (1.0f / (float)SMX); v = v * w + r.read(po) * (1.0f - w); } e = v; }
                 lp += vc * (e - lp);                         /* (anti-alias before the lower rate) */
                 ph += vsr;
                 if (ph >= 1.0f) {                            /* sample and hold at the lower rate, quantized */
@@ -394,12 +446,26 @@ struct Delay {
                 float p2 = ph + 0.5f >= 1.0f ? ph - 0.5f : ph + 0.5f;
                 float w1 = 1.0f - (2.0f * ph - 1.0f < 0 ? 1.0f - 2.0f * ph : 2.0f * ph - 1.0f), w2 = 1.0f - w1;
                 float e = r.read(2.0f + 2.0f * d * ph) * w1 + r.read(2.0f + 2.0f * d * p2) * w2;
+                if (son) { float v = smear(e, sg0 + (sg - sg0) * f); float w = rw; if (fc < SMX) { float q = (float)fc++ * (1.0f / (float)SMX); w *= q * q * (3.0f - 2.0f * q); } e = v * w + e * (1.0f - w); }
+                r.push(in + g * e);
+                wet = e;
+                break;
+            }
+            case DLY_ICE: {                                  /* two heads sweeping through the line at the pitch ratio, crossfaded */
+                ph += 1.0f / ice_s;
+                if (ph >= 1.0f) ph -= 1.0f;
+                float p2 = ph + 0.5f >= 1.0f ? ph - 0.5f : ph + 0.5f;
+                float w1 = 1.0f - (2.0f * ph - 1.0f < 0 ? 1.0f - 2.0f * ph : 2.0f * ph - 1.0f), w2 = 1.0f - w1;
+                float sw = (ice_r - 1.0f) * ice_s, h1 = d + sw * (0.5f - ph), h2 = d + sw * (0.5f - p2);
+                float eu = r.read(d), es = r.read(h1 < 2.0f ? 2.0f : h1) * w1 + r.read(h2 < 2.0f ? 2.0f : h2) * w2;
+                float e = eu + (es - eu) * ice_b;           /* (each repeat is shifted again: the interval stacks) */
                 r.push(in + g * e);
                 wet = e;
                 break;
             }
             default: {
-                float e = r.read(d);
+                float e = r.read(d - dc);
+                if (son) { float v = smear(e, sg0 + (sg - sg0) * f); if (fc < SMX) { float w = (float)fc++ * (1.0f / (float)SMX); v = v * w + r.read(d) * (1.0f - w); } e = v; }
                 r.push(in + g * e);
                 wet = e;
             }

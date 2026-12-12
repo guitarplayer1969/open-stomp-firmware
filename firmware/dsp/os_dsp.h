@@ -70,7 +70,7 @@ struct dsp_params {
      * except delay_on, delay_ms, mod_on and rev_on. */
     float mod_type;          /* 0 Chorus, 1 Vibrato, 2 Flanger, 3 Phaser, 4 Uni-Vibe, 5 Tremolo, 6 Rotary, 7 Env filter, 8 Detune */
     float mod_k[5];
-    float delay_type;        /* 0 Digital, 1 Analog, 2 Tape, 3 Mod, 4 Reverse, 5 Vintage digital: k = feedback, mix, then the type's own */
+    float delay_type;        /* 0 Digital, 1 Analog, 2 Tape, 3 Mod, 4 Reverse, 5 Vintage digital, 6 Ice: k = feedback, mix, then the type's own */
     float delay_k[4];
     float rev_type;          /* 0 Room, 1 Hall, 2 Plate, 3 Spring, 4 Shimmer, 5 Cloud */
     float rev_k[4];
@@ -96,6 +96,7 @@ struct dsp_params {
     float cab_len;
     float lvl_db;            /* b78: preset level + scene level, dB (0: none), after the chain, before the tap and the master level */
     float mod_lvl, delay_lvl, rev_lvl;   /* b78: the Mod / Delay / Reverb blocks' output level, dB (a copy's: x[i].k[15]) */
+    float delay_kx[2];       /* b88: the delay type's fifth knob: Smear 0..1 (Digital, Analog, Reverse, Vintage digital) or Ice's Slice size, ms (a copy's: x[i].k[6]) */
 };
 
 void dsp_init(float fs);
