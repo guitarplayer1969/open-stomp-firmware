@@ -18,13 +18,13 @@ the new types come after ST Drive, so old presets are unchanged:
 | 11 | TS9 | Drive, Tone, Level |
 | 12 | BD2 | Level, Tone, Gain |
 | 13 | Klone | Volume, Drive, Tone |
-| 14 | Ratt2 | Dist, Filter, Volume |
+| 14 | Ratt2 | Distortion, Filter, Volume |
 | 15 | Muff | Volume, Tone, Sustain |
 | 16 | Boost | Gain, Volume |
 | 17 | Timmy | Volume, Gain, Bass, Treble |
 | 18 | Studio Pre | Gain, HPF, LPF, Output |
 | 19 | Bass DI | Volume, Bass, Treble, Low cut (off/on) |
-| 20 | Acoustic Pre | Gain, Volume, Bass, Mid, Mid freq, Presence, Treble, Notch |
+| 20 | Acoustic Pre | Gain, Volume, Bass, Mid, Mid frequency, Presence, Treble, Notch |
 | 21 | JFET Boost | Boost, Level, Tone, Bass |
 | 22 | Ross Comp | Sensitivity, Ratio, Attack, Level (release fixed at 150 ms) |
 
@@ -125,13 +125,13 @@ browser control should show what the pedal shows.
 | TS9 | Drive, Tone, Level | Tube Screamer style: mid hump, soft clipping |
 | BD2 | Level, Tone, Gain | Blues Driver style: full range, amp-like |
 | Klone | Volume, Drive, Tone | Klon style: clean plus clipped blend; less clean as Drive goes up |
-| Ratt2 | Dist, Filter, Volume | RAT style, high gain; Filter turned up = darker |
+| Ratt2 | Distortion, Filter, Volume | RAT style, high gain; Filter turned up = darker |
 | Muff | Volume, Tone, Sustain | Big Muff style fuzz with a mid scoop |
 | Boost | Gain boost, Volume | clean boost |
 | Timmy | Volume, Gain, Bass, Treble | transparent drive; Bass and Treble only cut |
-| Studio Pre | Gain, HPF, LPF, Output | mic-preamp style: Gain drive, HPF/LPF trim the low and high ends (0–10, not Hz), Output level |
+| Studio Pre | Gain, High-pass filter, Low-pass filter, Output | microphone-preamp style: Gain drives it, the two filters trim the low and high ends (0–10, not Hz), Output level |
 | Bass DI | Volume, Bass, Treble, Low cut (Off/On) | bass preamp/DI; the bass shelf corner is 100 Hz |
-| Acoustic Pre | Gain, Volume, Bass, Mid, Mid freq, Presence, Treble, Notch (0 = off) | acoustic preamp/DI: Mid freq sweeps the mid band, Presence is a 9 kHz shelf, Notch is a notch filter (0 = off; its depth is my own choice) |
+| Acoustic Pre | Gain, Volume, Bass, Mid, Mid frequency, Presence, Treble, Notch (0 = off) | acoustic preamp/DI: Mid freq sweeps the mid band, Presence is a 9 kHz shelf, Notch is a notch filter (0 = off; its depth is my own choice) |
 | JFET Boost | Boost, Level, Tone, Bass | smooth, slightly compressed, warm boost |
 | Ross Comp | Sensitivity, Ratio, Attack, Level | Dyna-Comp style compressor: Sensitivity = how much of the signal is squeezed; Ratio about 1.5:1 to 19:1; Attack about 0.5 to 30 ms; Level = make-up/output; release is fixed at 150 ms. With Ratio low it works as a boost. |
 
@@ -140,14 +140,14 @@ browser control should show what the pedal shows.
 | Type | Knobs | Notes |
 |---|---|---|
 | Digital, Reverse | Feedback, Mix | Feedback up to 95 % |
-| Analog | Feedback (to 105 %), Mix, Tone, **Mod** | Mod 0 = the original light wobble; higher = deeper, faster chorus on the repeats |
-| Tape | Feedback (to 105 %), Mix, Wow/flutter, Age | |
-| Mod | Feedback, Mix, Rate (0.1–3 Hz), Depth | |
-| **Vintage digital** | Feedback, Mix, **Grit**, **Mod** | Grit 0 = clean 24-bit / 48 kHz; turning it up lowers bit depth and sample rate together, down to about 8-bit / 8 kHz. Mod = chorus on the repeats |
+| Analog | Feedback (to 105 %), Mix, Tone, **Modulation** | Modulation 0 = the original light wobble; higher = deeper, faster chorus on the repeats |
+| Tape | Feedback (to 105 %), Mix, Wow and flutter, Age | |
+| Modulation | Feedback, Mix, Rate (0.1–3 Hz), Depth | |
+| **Vintage digital** | Feedback, Mix, **Grit**, **Modulation** | Grit 0 = clean 24-bit / 48 kHz; turning it up lowers bit depth and sample rate together, down to about 8-bit / 8 kHz. Modulation = chorus on the repeats |
 
 Tap note list (`delay_note`): 0 = 1/4, 1 = Dotted 1/8, 2 = 1/8, 3 = 1/8 triplet, 4 = 1/16; the delay time is the tapped beat times 1, 0.75, 0.5, 1/3, 0.25.
 
-**Reverb** (every type has Mix in percent, Tone 0–10, Low cut and High cut, Level; the knobs by type are Room: Decay, Tone, Mix; Hall/Plate: Decay, Pre-delay, Tone, Mix; Spring: Decay, Tone, Mix; Shimmer: Decay, Shimmer %, Tone, Mix; **Cloud**: Decay, Pre-delay, Mix, Tone, Low end, Diffusion, Mod).
+**Reverb** (every type has Mix in percent, Tone 0–10, Low cut and High cut, Level; the knobs by type are Room: Decay, Tone, Mix; Hall/Plate: Decay, Pre-delay, Tone, Mix; Spring: Decay, Tone, Mix; Shimmer: Decay, Shimmer %, Tone, Mix; **Cloud**: Decay, Pre-delay, Mix, Tone, Low end, Diffusion, Modulation).
 **Decay is shown in seconds**, read from this table (the knob at 0, 10, 20 … 100 %; the pedal interpolates between steps):
 
 | Type | 0 % | 10 | 20 | 30 | 40 | 50 | 60 | 70 | 80 | 90 | 100 % |
@@ -161,7 +161,7 @@ Tap note list (`delay_note`): 0 = 1/4, 1 = Dotted 1/8, 2 = 1/8, 3 = 1/8 triplet,
 
 Hall and Cloud show their design time; the others are bench-measured (low-frequency tail to −60 dB) and approximate. The highs die away sooner than the number
 suggests (that is what Tone is for). The Hall's Decay used to top out near 8 s; the knob's curve is stretched, so an old preset's Hall is longer than before.
-Cloud: Pre-delay 0–99 ms; Low end = how much bass the tail keeps; Diffusion low = grainy, separate particles, high = smooth wash; Mod = how much the tail drifts. **Low cut / High cut** filter the reverb's own sound (12 dB/oct).
+Cloud: Pre-delay 0–99 ms; Low end = how much bass the tail keeps; Diffusion low = grainy, separate particles, high = smooth wash; Modulation = how much the tail drifts. **Low cut / High cut** filter the reverb's own sound (12 dB/oct).
 
 **Levels and scenes.** Level rows (Mod, Delay, Reverb and their copies) are −12 to +12 dB, 0 = unchanged. On the Preset page: Output level (a live meter: the chain's *average* level, 0 dB = −18 dBFS; green up to 0, yellow to +3, red above; a separate red clip light on real peaks — in the browser it can be a meter or left out, the simulator has no audio), Preset level and Scene 1–4 level (−12 to +12 dB; each scene's level adds to the preset's), and **Scenes used** 1–4 (next/previous scene wraps after that many; scene 1 is always the first).
 
@@ -173,134 +173,102 @@ Cloud: Pre-delay 0–99 ms; Low end = how much bass the tail keeps; Diffusion lo
 left/right time ratio, and a stereo reverb that takes both sides of a stereo delay. After that, parallel paths with a Balance/Pan control.
 These need more code space (now available) and new keys — I will list them here when they exist.
 
-## Full list of new keys
+## Full list of new keys, with spelled-out names
 
-Ranges are min / max as stored (drive knobs are 0..1; levels in dB).
+The pedal's small screen abbreviates; **the browser should use the spelled-out name** (Modulation, not Mod; High-pass filter, not HPF; Wow and flutter, not Wow/flutter). Drive knobs are stored 0..1 and shown 0.0–10.0.
 
-**Drive / comp types (`od_type` 10..22), per-type knobs, all 0..1**
-
-| key | min | max |
-|---|---|---|
-| `ds1_gain` | 0 | 1 |
-| `ds1_tone` | 0 | 1 |
-| `ds1_volume` | 0 | 1 |
-| `ts9_drive` | 0 | 1 |
-| `ts9_tone` | 0 | 1 |
-| `ts9_level` | 0 | 1 |
-| `bd2_level` | 0 | 1 |
-| `bd2_tone` | 0 | 1 |
-| `bd2_gain` | 0 | 1 |
-| `klone_volume` | 0 | 1 |
-| `klone_drive` | 0 | 1 |
-| `klone_tone` | 0 | 1 |
-| `ratt2_dist` | 0 | 1 |
-| `ratt2_filter` | 0 | 1 |
-| `ratt2_volume` | 0 | 1 |
-| `muff_volume` | 0 | 1 |
-| `muff_tone` | 0 | 1 |
-| `muff_sustain` | 0 | 1 |
-| `boost_gain` | 0 | 1 |
-| `boost_volume` | 0 | 1 |
-| `timmy_volume` | 0 | 1 |
-| `timmy_gain` | 0 | 1 |
-| `timmy_bass` | 0 | 1 |
-| `timmy_treble` | 0 | 1 |
-| `studio_gain` | 0 | 1 |
-| `studio_hpf` | 0 | 1 |
-| `studio_lpf` | 0 | 1 |
-| `studio_output` | 0 | 1 |
-| `bassdi_volume` | 0 | 1 |
-| `bassdi_bass` | 0 | 1 |
-| `bassdi_treble` | 0 | 1 |
-| `bassdi_lowcut` | 0 | 1 |
-| `acpre_gain` | 0 | 1 |
-| `acpre_volume` | 0 | 1 |
-| `acpre_bass` | 0 | 1 |
-| `acpre_mid` | 0 | 1 |
-| `acpre_midfreq` | 0 | 1 |
-| `acpre_presence` | 0 | 1 |
-| `acpre_treble` | 0 | 1 |
-| `acpre_notch` | 0 | 1 |
-| `jfet_boost` | 0 | 1 |
-| `jfet_level` | 0 | 1 |
-| `jfet_tone` | 0 | 1 |
-| `jfet_bass` | 0 | 1 |
-| `ross_sens` | 0 | 1 |
-| `ross_ratio` | 0 | 1 |
-| `ross_attack` | 0 | 1 |
-| `ross_level` | 0 | 1 |
-
-**Delay: Analog Mod and Vintage digital**
-
-| key | min | max |
-|---|---|---|
-| `ana_mod` | 0 | 1 |
-| `vdly_fb` | 0 | 0.95 |
-| `vdly_mix` | 0 | 1 |
-| `vdly_grit` | 0 | 1 |
-| `vdly_mod` | 0 | 1 |
-
-**Reverb: Cloud, and Low cut / High cut on every reverb**
-
-| key | min | max |
-|---|---|---|
-| `cloud_decay` | 0 | 1 |
-| `cloud_pre` | 0 | 99 |
-| `cloud_tone` | 0 | 1 |
-| `cloud_mix` | 0 | 1 |
-| `cloud_low` | 0 | 1 |
-| `cloud_diff` | 0 | 1 |
-| `cloud_mod` | 0 | 1 |
-| `rev_lcut` | 20 | 1000 |
-| `rev_hcut` | 1000 | 20000 |
-| `hall_lcut` | 20 | 1000 |
-| `hall_hcut` | 1000 | 20000 |
-| `plate_lcut` | 20 | 1000 |
-| `plate_hcut` | 1000 | 20000 |
-| `spr_lcut` | 20 | 1000 |
-| `spr_hcut` | 1000 | 20000 |
-| `shim_lcut` | 20 | 1000 |
-| `shim_hcut` | 1000 | 20000 |
-| `cloud_lcut` | 20 | 1000 |
-| `cloud_hcut` | 1000 | 20000 |
-
-**Levels and scenes (per preset)**
-
-| key | min | max |
-|---|---|---|
-| `mod_level` | -12 | 12 |
-| `delay_level` | -12 | 12 |
-| `rev_level` | -12 | 12 |
-| `preset_level` | -12 | 12 |
-| `scenes_used` | 1 | 4 |
-| `scene1_level` | -12 | 12 |
-| `scene2_level` | -12 | 12 |
-| `scene3_level` | -12 | 12 |
-| `scene4_level` | -12 | 12 |
-
-**Cab**
-
-| key | min | max |
-|---|---|---|
-| `cab_len` | 0 | 4 |
-
-**Per-preset footswitch and tempo**
-
-| key | min | max |
-|---|---|---|
-| `pfs_on` | 0 | 1 |
-| `pfs_mode` | 0 | 4 |
-| `pfs_l` | 0 | 40 |
-| `pfs_r` | 0 | 40 |
-| `pfs_hl` | 0 | 41 |
-| `pfs_hr` | 0 | 41 |
-| `ptempo_on` | 0 | 1 |
-| `ptempo_bpm` | 40 | 240 |
-
-**Settings (global)**
-
-| key | min | max |
-|---|---|---|
-| `home_meter` | 0 | 1 |
-| `scene_splash` | 0 | 1 |
-| `fs_press_time` | 0 | 3 |
+| key | label on the pedal | spelled out for the browser | stored range | shown as |
+|---|---|---|---|---|
+| `pfs_on` | Switches for | Preset: Use this preset's own footswitch settings | 0/1 | This preset / Global |
+| `pfs_mode` | Preset starts in | Preset: Footswitch mode the preset starts in (Presets, Scenes, Stomp, Looper, Keep current mode) | 0..4 | list |
+| `pfs_l` | Left footswitch | Preset: Left footswitch job | 0..40 | list of jobs |
+| `pfs_r` | Right footswitch | Preset: Right footswitch job | 0..40 | list of jobs |
+| `pfs_hl` | Left long press | Preset: Left footswitch long-press job | 0..41 | list of jobs (0 = Nothing) |
+| `pfs_hr` | Right long press | Preset: Right footswitch long-press job | 0..41 | list of jobs (0 = Nothing) |
+| `ptempo_on` | Tempo | Preset: Use this preset's own tempo (Global or This preset) | 0/1 | This preset / Global |
+| `ptempo_bpm` | Tempo | Preset: Tempo in beats per minute | 40..240 | BPM |
+| `ana_mod` | Mod | Analog delay: Modulation | 0..1 | 0–100 % |
+| `vdly_fb` | Feedback | Vintage digital delay: Feedback | 0..0.95 | 0–95 % |
+| `vdly_mix` | Mix | Vintage digital delay: Mix | 0..1 | 0–100 % |
+| `vdly_grit` | Grit | Vintage digital delay: Grit (bit-depth and sample-rate reduction) | 0..1 | 0–100 % |
+| `vdly_mod` | Mod | Vintage digital delay: Modulation (chorus on the repeats) | 0..1 | 0–100 % |
+| `cloud_decay` | Decay | Cloud reverb: Decay time | 0..1 | seconds (table in the reference) |
+| `cloud_pre` | Pre-delay | Cloud reverb: Pre-delay (time before the reverb starts) | 0..99 ms | ms |
+| `cloud_tone` | Tone | Cloud reverb: Tone (darker to brighter top end) | 0..1 | 0.0–10.0 |
+| `cloud_mix` | Mix | Cloud reverb: Mix (reverb blended with the dry sound) | 0..1 | 0–100 % |
+| `cloud_low` | Low end | Cloud reverb: Low end (how much bass the tail keeps) | 0..1 | 0.0–10.0 |
+| `cloud_diff` | Diffusion | Cloud reverb: Diffusion (grainy to smooth wash) | 0..1 | 0–100 % |
+| `cloud_mod` | Mod | Cloud reverb: Modulation (how much the tail drifts) | 0..1 | 0–100 % |
+| `rev_lcut` | Low cut | Room reverb: Low cut (high-pass filter on the reverb sound) | 20..1000 Hz | Hz, Off at the end stop |
+| `rev_hcut` | High cut | Room reverb: High cut (low-pass filter on the reverb sound) | 1000..20000 Hz | Hz, Off at the end stop |
+| `hall_lcut` | Low cut | Hall reverb: Low cut (high-pass filter on the reverb sound) | 20..1000 Hz | Hz, Off at the end stop |
+| `hall_hcut` | High cut | Hall reverb: High cut (low-pass filter on the reverb sound) | 1000..20000 Hz | Hz, Off at the end stop |
+| `plate_lcut` | Low cut | Plate reverb: Low cut (high-pass filter on the reverb sound) | 20..1000 Hz | Hz, Off at the end stop |
+| `plate_hcut` | High cut | Plate reverb: High cut (low-pass filter on the reverb sound) | 1000..20000 Hz | Hz, Off at the end stop |
+| `spr_lcut` | Low cut | Spring reverb: Low cut (high-pass filter on the reverb sound) | 20..1000 Hz | Hz, Off at the end stop |
+| `spr_hcut` | High cut | Spring reverb: High cut (low-pass filter on the reverb sound) | 1000..20000 Hz | Hz, Off at the end stop |
+| `shim_lcut` | Low cut | Shimmer reverb: Low cut (high-pass filter on the reverb sound) | 20..1000 Hz | Hz, Off at the end stop |
+| `shim_hcut` | High cut | Shimmer reverb: High cut (low-pass filter on the reverb sound) | 1000..20000 Hz | Hz, Off at the end stop |
+| `cloud_lcut` | Low cut | Cloud reverb: Low cut (high-pass filter on the reverb sound) | 20..1000 Hz | Hz, Off at the end stop |
+| `cloud_hcut` | High cut | Cloud reverb: High cut (low-pass filter on the reverb sound) | 1000..20000 Hz | Hz, Off at the end stop |
+| `ds1_gain` | Gain | DS1 distortion: Gain | 0..1 | 0.0–10.0 |
+| `ds1_tone` | Tone | DS1 distortion: Tone | 0..1 | 0.0–10.0 |
+| `ds1_volume` | Volume | DS1 distortion: Volume | 0..1 | 0.0–10.0 |
+| `ts9_drive` | Drive | TS9 overdrive: Drive | 0..1 | 0.0–10.0 |
+| `ts9_tone` | Tone | TS9 overdrive: Tone | 0..1 | 0.0–10.0 |
+| `ts9_level` | Level | TS9 overdrive: Level | 0..1 | 0.0–10.0 |
+| `bd2_level` | Level | BD2 overdrive: Level | 0..1 | 0.0–10.0 |
+| `bd2_tone` | Tone | BD2 overdrive: Tone | 0..1 | 0.0–10.0 |
+| `bd2_gain` | Gain | BD2 overdrive: Gain | 0..1 | 0.0–10.0 |
+| `klone_volume` | Volume | Klone overdrive: Volume | 0..1 | 0.0–10.0 |
+| `klone_drive` | Drive | Klone overdrive: Drive | 0..1 | 0.0–10.0 |
+| `klone_tone` | Tone | Klone overdrive: Tone | 0..1 | 0.0–10.0 |
+| `ratt2_dist` | Dist | Ratt2 distortion: Distortion | 0..1 | 0.0–10.0 |
+| `ratt2_filter` | Filter | Ratt2 distortion: Filter | 0..1 | 0.0–10.0 |
+| `ratt2_volume` | Volume | Ratt2 distortion: Volume | 0..1 | 0.0–10.0 |
+| `muff_volume` | Volume | Muff fuzz: Volume | 0..1 | 0.0–10.0 |
+| `muff_tone` | Tone | Muff fuzz: Tone | 0..1 | 0.0–10.0 |
+| `muff_sustain` | Sustain | Muff fuzz: Sustain | 0..1 | 0.0–10.0 |
+| `boost_gain` | Gain boost | Clean boost: Gain boost | 0..1 | 0.0–10.0 |
+| `boost_volume` | Volume | Clean boost: Volume | 0..1 | 0.0–10.0 |
+| `timmy_volume` | Volume | Timmy overdrive: Volume | 0..1 | 0.0–10.0 |
+| `timmy_gain` | Gain | Timmy overdrive: Gain | 0..1 | 0.0–10.0 |
+| `timmy_bass` | Bass | Timmy overdrive: Bass | 0..1 | 0.0–10.0 |
+| `timmy_treble` | Treble | Timmy overdrive: Treble | 0..1 | 0.0–10.0 |
+| `studio_gain` | Gain | Studio Pre (microphone preamp): Gain | 0..1 | 0.0–10.0 |
+| `studio_hpf` | HPF | Studio Pre (microphone preamp): High-pass filter | 0..1 | 0.0–10.0 |
+| `studio_lpf` | LPF | Studio Pre (microphone preamp): Low-pass filter | 0..1 | 0.0–10.0 |
+| `studio_output` | Output | Studio Pre (microphone preamp): Output | 0..1 | 0.0–10.0 |
+| `bassdi_volume` | Volume | Bass DI (bass preamp): Volume | 0..1 | 0.0–10.0 |
+| `bassdi_bass` | Bass | Bass DI (bass preamp): Bass | 0..1 | 0.0–10.0 |
+| `bassdi_treble` | Treble | Bass DI (bass preamp): Treble | 0..1 | 0.0–10.0 |
+| `bassdi_lowcut` | Low cut | Bass DI (bass preamp): Low-cut filter | 0..1 | Off / On |
+| `acpre_gain` | Gain | Acoustic Pre (acoustic-guitar preamp): Gain | 0..1 | 0.0–10.0 |
+| `acpre_volume` | Volume | Acoustic Pre (acoustic-guitar preamp): Volume | 0..1 | 0.0–10.0 |
+| `acpre_bass` | Bass | Acoustic Pre (acoustic-guitar preamp): Bass | 0..1 | 0.0–10.0 |
+| `acpre_mid` | Mid | Acoustic Pre (acoustic-guitar preamp): Mid | 0..1 | 0.0–10.0 |
+| `acpre_midfreq` | Mid freq | Acoustic Pre (acoustic-guitar preamp): Mid frequency | 0..1 | 0.0–10.0 |
+| `acpre_presence` | Presence | Acoustic Pre (acoustic-guitar preamp): Presence | 0..1 | 0.0–10.0 |
+| `acpre_treble` | Treble | Acoustic Pre (acoustic-guitar preamp): Treble | 0..1 | 0.0–10.0 |
+| `acpre_notch` | Notch (0 = off) | Acoustic Pre (acoustic-guitar preamp): Notch filter depth (0 = off) | 0..1 | 0.0–10.0 |
+| `jfet_boost` | Boost | JFET Boost: Boost | 0..1 | 0.0–10.0 |
+| `jfet_level` | Level | JFET Boost: Level | 0..1 | 0.0–10.0 |
+| `jfet_tone` | Tone | JFET Boost: Tone | 0..1 | 0.0–10.0 |
+| `jfet_bass` | Bass | JFET Boost: Bass | 0..1 | 0.0–10.0 |
+| `ross_sens` | Sensitivity | Ross Comp (compressor): Sensitivity | 0..1 | 0.0–10.0 |
+| `ross_ratio` | Ratio | Ross Comp (compressor): Ratio | 0..1 | 0.0–10.0 |
+| `ross_attack` | Attack | Ross Comp (compressor): Attack | 0..1 | 0.0–10.0 |
+| `ross_level` | Level | Ross Comp (compressor): Level | 0..1 | 0.0–10.0 |
+| `mod_level` | Level | Modulation block: Output level | -12..12 dB | dB |
+| `delay_level` | Level | Delay block: Output level | -12..12 dB | dB |
+| `rev_level` | Level | Reverb block: Output level | -12..12 dB | dB |
+| `preset_level` | Preset level | Preset: Overall level | -12..12 dB | dB |
+| `scenes_used` | Scenes used | Preset: Number of scenes in use | 1..4 | 1–4 |
+| `scene1_level` | Scene 1 level | Scene 1: Level | -12..12 dB | dB |
+| `scene2_level` | Scene 2 level | Scene 2: Level | -12..12 dB | dB |
+| `scene3_level` | Scene 3 level | Scene 3: Level | -12..12 dB | dB |
+| `scene4_level` | Scene 4 level | Scene 4: Level | -12..12 dB | dB |
+| `cab_len` | Length | Cab: Impulse-response length (Economy 384 … Max 4096 samples) | 0..4 | list |
+| `home_meter` | Output meter | Settings, Display: Output level meter on Home | 0/1 | Off / On |
+| `scene_splash` | Scene splash | Settings, Display: Scene number splash on a scene change | 0/1 | Off / On |
+| `fs_press_time` | Long press time | Settings, Footswitches: Long-press time (0.5, 0.75, 1, 1.5 s) | 0..3 | list |
