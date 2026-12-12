@@ -914,18 +914,7 @@ static void tile_info2(int b, char *o, int w)              /* v58: a big tile's 
     char v[36], t[48], *q = put(t, p->name);
     *q++ = ' ';
     fmt_value(v, p, *p->v);
-    q = put(q, v);
-    for (int j = 2; j < NP(b) && p->name[0] == 'T'; j++) {     /* a delay: the Tap note too (1/8 dot, 1/8 trip) */
-        const struct ui_param *n = &PRM(b)[j];
-        if (n->name[0] != 'T' || n->name[1] != 'a') continue;
-        char l[24];
-        fmt_value(l, n, *n->v);
-        int d = l[0] == 'D';                               /* "Dotted 1/8" -> "1/8 dot" */
-        q = put(q, "  ");
-        for (const char *c = l + (d ? 7 : 0); *c && !(*c == ' ' && c[1] == 't'); c++) *q++ = *c;
-        put(q, d ? " dot" : l[3] == ' ' ? " trip" : "");
-        break;
-    }
+    put(q, v);
     fit(o, t, F_SMALL, w - 14);
 }
 static void draw_add_tile(int which)                      /* v59b: small: "+" before / after the chain (empty: one) */
