@@ -22,7 +22,10 @@ namespace odfx {
 enum { T_DRIVE = 0, T_RED_COMP, T_RS_COMP, T_YELLOW_DIST, T_BOOST_RC, T_BOOST_AC, T_RED_DRIVE, T_CRUNCHER,
        T_FACE_FUZZ, T_ST_DRIVE,
        /* added after the Lite's nine (old presets keep their numbers): the Dual Stomp's other drives, plus Timmy */
-       T_DS1, T_TS9, T_BD2, T_KLONE, T_RATT2, T_MUFF, T_BOOST, T_TIMMY, T_COUNT };
+       T_DS1, T_TS9, T_BD2, T_KLONE, T_RATT2, T_MUFF, T_BOOST, T_TIMMY,
+       /* build 78: preamps (tube studio mic pre, tube bass DI, acoustic FET pre) and two clean FET boosts */
+       T_STUDIO, T_BASSDI, T_ACOUSTIC, T_JFET, T_ROSS, T_COUNT };
+constexpr int ODK = 8;                                    /* knobs per type (the Acoustic Pre uses eight) */
 constexpr int OS = 4;
 constexpr float TWO_PI = 6.28318531f;
 
@@ -34,6 +37,8 @@ struct Cfg {
     int post = 0;                                         /* 0 low-pass sweep, 1 shelves, 2 tilt */
     float lp_hz = 20000, bass_db = 0, treble_db = 0, tilt_db = 0, lp_fix_hz = 20000, low_blend = 0;
     float low_hz = 120;                                   /* corner of the clean band low_blend adds back */
+    /* post == 3 (Acoustic Pre): five biquads: low shelf, mid peak, treble shelf, presence shelf, notch (hz 0: off) */
+    float mid_db = 0, mid_hz = 800, pres_db = 0, notch_hz = 0;
     /* compressor */
     float thr_db = 0, ratio = 1, knee_db = 6, att_ms = 5, rel_ms = 200, makeup_db = 0;
     /* both */
@@ -65,6 +70,8 @@ constexpr float GAIN_COMP[T_COUNT][5] = {
     /* Muff */ {-14.21f, -16.70f, -18.25f, -19.15f, -19.66f},
     /* Boost */ {0.00f, 0.00f, 0.00f, 0.00f, 0.00f},
     /* Timmy */ {4.15f, -4.77f, -11.75f, -15.78f, -17.87f},
+    /* Studio, Bass DI, Acoustic, JFET, Ross Comp (level set in configure) */
+    {0, 0, 0, 0, 0}, {0, 0, 0, 0, 0}, {0, 0, 0, 0, 0}, {0, 0, 0, 0, 0}, {0, 0, 0, 0, 0},
 };
 inline float gain_comp(int t, float k)
 {
@@ -172,6 +179,35 @@ ODFX_SETUP static void configure(int t, const float *k, Cfg &c)
         c.knee_p = c.knee_n = 0.3f; c.post = 0; c.lp_hz = 1500.0f * osm::exp2(k[3] * 3.5f);  /* 1.5 .. 17 kHz */
         c.out_db = lin(k[0], -15, 15) + gain_comp(t, k[1]);
         break;
+    case T_STUDIO:                                        /* GAIN, HPF, LPF, OUTPUT: tube mic preamp (Requisite Y7 style) */
+        c.hp_hz = 20.0f * osm::exp2(k[1] * 4.3f); c.keep = 0; c.gain_db = lin(k[0], 0, 24); c.lp_pre_hz = 18000;
+        c.knee_p = c.knee_n = 0.5f; c.bias = 0.04f; c.post = 0; c.lp_hz = 20000.0f * osm::exp2(-k[2] * 4.3f);
+        c.out_db = lin(k[3], -18, 12) - 0.5f * c.gain_db;
+        break;
+    case T_BASSDI:                                        /* VOLUME, BASS, TREBLE, LOW CUT: tube bass DI (Noble style) */
+        c.hp_hz = k[3] > 0.5f ? 90.0f : 20.0f; c.keep = 0; c.gain_db = lin(k[0], 0, 20); c.lp_pre_hz = 20000;
+        c.knee_p = c.knee_n = 0.6f; c.bias = 0.03f; c.post = 1;
+        c.bass_db = lin(k[1], -12, 18); c.treble_db = lin(k[2], -12, 20);
+        c.out_db = lin(k[0], -20, 0);
+        break;
+    case T_ACOUSTIC:                                      /* GAIN, VOLUME, BASS, MID, MID FREQ, PRESENCE, TREBLE, NOTCH (Para DI style) */
+        c.hp_hz = 20; c.keep = 0; c.gain_db = lin(k[0], 0, 12); c.knee_p = c.knee_n = 0.95f; c.post = 3;
+        c.bass_db = lin(k[2], -12, 12); c.mid_db = lin(k[3], -12, 12); c.mid_hz = 200.0f * osm::exp2(k[4] * 4.0f);
+        c.pres_db = lin(k[5], -12, 12); c.treble_db = lin(k[6], -12, 12);
+        c.notch_hz = k[7] < 0.02f ? 0.0f : 98.0f * osm::exp2(k[7] * 1.33f);                /* 98 .. 247 Hz; off at 0 */
+        c.out_db = lin(k[1], -18, 12) - 0.3f * c.gain_db;
+        break;
+    case T_JFET:                                          /* BOOST, LEVEL, TONE, BASS: smooth, slightly compressed, warm */
+        c.hp_hz = 20; c.keep = 0; c.gain_db = lin(k[0], 0, 20); c.lp_pre_hz = 14000;
+        c.knee_p = c.knee_n = 0.45f; c.bias = 0.06f; c.post = 1;
+        c.bass_db = lin(k[3], -9, 9); c.treble_db = lin(k[2], -9, 9);
+        c.out_db = lin(k[1], -18, 12) - 0.5f * c.gain_db;
+        break;
+    case T_ROSS:                                          /* SENSITIVITY, RATIO, ATTACK, LEVEL: Ross / Dyna Comp style */
+        c.comp = true; c.thr_db = lin(k[0], -6, -44); c.ratio = 1.5f * osm::exp2(k[1] * 3.7f); c.knee_db = 6;
+        c.att_ms = 0.5f * osm::exp2(k[2] * 5.9f); c.rel_ms = 150;
+        c.makeup_db = -c.thr_db * (1 - 1 / c.ratio) * 0.55f; c.lp_fix_hz = 12000; c.out_db = lin(k[3], -18, 12);
+        break;
     default:
         break;
     }
@@ -198,14 +234,14 @@ struct OnePole {                                          /* low-pass; high-pass
 struct OdFx {
     float fs = 48000.0f;
     int type = -1;
-    float sk[4] = {0, 0, 0, 0};                           /* glided knobs */
+    float sk[ODK] = {0};                           /* glided knobs */
     float g = 1, out = 1;                                 /* glided linear gains */
-    float made[4] = {-1, -1, -1, -1};                     /* knobs the coefficients were made for */
+    float made[ODK] = {-1, -1, -1, -1, -1, -1, -1, -1};                     /* knobs the coefficients were made for */
     Cfg cfg;
     OnePole hp_lp, lp_pre, lp_fix, low_lp;
     float dc_x1 = 0, dc_y1 = 0, dc_a = 0.99869f;          /* ~10 Hz DC blocker after the shaper */
     arm_biquad_cascade_df2T_instance_f32 bq;
-    float coef[10], state[4];
+    float coef[25], state[10];
     float env = 0, k_att = 0, k_rel = 0;                  /* compressor */
     float in_env = 0, in_rel = 0.99985f;                  /* input peak, ~140 ms release at 48 kHz */
     float w[64];
@@ -228,6 +264,16 @@ struct OdFx {
             norm(c, A * ((A + 1) + (A - 1) * cw + s), -2 * A * ((A - 1) + (A + 1) * cw), A * ((A + 1) + (A - 1) * cw - s),
                  (A + 1) - (A - 1) * cw + s, 2 * ((A - 1) - (A + 1) * cw), (A + 1) - (A - 1) * cw - s);
     }
+    ODFX_SETUP void peak(float *c, float f0, float db)      /* bell, Q about 0.8 */
+    {
+        float A = osm::pow10(db * 0.025f), w0 = TWO_PI * f0 / fs, cw = osm::cos(w0), al = osm::sin(w0) * 0.625f;
+        norm(c, 1 + al * A, -2 * cw, 1 - al * A, 1 + al / A, -2 * cw, 1 - al / A);
+    }
+    ODFX_SETUP void notch(float *c, float f0)               /* narrow cut, Q about 4 */
+    {
+        float w0 = TWO_PI * f0 / fs, cw = osm::cos(w0), al = osm::sin(w0) * 0.125f;
+        norm(c, 1, -2 * cw, 1, 1 + al, -2 * cw, 1 - al);
+    }
     ODFX_SETUP void lowpass(float *c, float f0)
     {
         if (f0 > 0.45f * fs) { unity(c); return; }
@@ -247,23 +293,28 @@ struct OdFx {
         low_lp.set(cfg.low_hz, fs);
         if (cfg.post == 0) { lowpass(coef, cfg.lp_hz); unity(coef + 5); }
         else if (cfg.post == 1) { shelf(coef, 100.0f, cfg.bass_db, false); shelf(coef + 5, 3500.0f, cfg.treble_db, true); }
-        else { shelf(coef, 400.0f, -0.5f * cfg.tilt_db, false); shelf(coef + 5, 1500.0f, 0.5f * cfg.tilt_db, true); }
+        else if (cfg.post == 2) { shelf(coef, 400.0f, -0.5f * cfg.tilt_db, false); shelf(coef + 5, 1500.0f, 0.5f * cfg.tilt_db, true); }
+        else {
+            shelf(coef, 85.0f, cfg.bass_db, false); peak(coef + 5, cfg.mid_hz, cfg.mid_db);
+            shelf(coef + 10, 3500.0f, cfg.treble_db, true); shelf(coef + 15, 9000.0f, cfg.pres_db, true);
+            if (cfg.notch_hz > 0) notch(coef + 20, cfg.notch_hz); else unity(coef + 20);
+        }
         k_att = 1.0f - osm::exp2(-1.44269504f / (cfg.att_ms * 0.001f * fs));
         k_rel = 1.0f - osm::exp2(-1.44269504f / (cfg.rel_ms * 0.001f * fs));
-        for (int i = 0; i < 4; i++) made[i] = sk[i];
+        for (int i = 0; i < ODK; i++) made[i] = sk[i];
     }
 
     /* a new type: clean state, knobs taken as they are (no glide from the old type's) */
     ODFX_SETUP void start(int t, const float *k)
     {
         type = t;
-        for (int i = 0; i < 4; i++) sk[i] = clamp01(k[i]);
+        for (int i = 0; i < ODK; i++) sk[i] = clamp01(k[i]);
         hp_lp.y = lp_pre.y = lp_fix.y = low_lp.y = 0;
         dc_x1 = dc_y1 = 0;
-        state[0] = state[1] = state[2] = state[3] = 0;
+        for (int i = 0; i < 10; i++) state[i] = 0;
         env = 0;
         make();
-        arm_biquad_cascade_df2T_init_f32(&bq, 2, coef, state);
+        arm_biquad_cascade_df2T_init_f32(&bq, cfg.post == 3 ? 5 : 2, coef, state);
         g = osm::pow10(cfg.gain_db * 0.05f);
         out = osm::pow10(cfg.out_db * 0.05f);
     }
@@ -281,7 +332,7 @@ struct OdFx {
             env = in_env;                                 /* a compressor starts at the input's level, not at */
         }                                                 /* silence (else: a burst of make-up gain) */
         bool moved = false;
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < ODK; i++) {
             sk[i] += (clamp01(k[i]) - sk[i]) * k_ctl;
             float d = sk[i] - made[i];
             moved |= d > 0.002f || d < -0.002f;

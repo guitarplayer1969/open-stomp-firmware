@@ -61,6 +61,33 @@ int main()
         bool ok = maxerr < 1e-4;
         printf("%s reset mid-stream = fresh start (max error %.2e)\n", ok ? "PASS" : "FAIL", maxerr); fails += !ok;
     }
+    /* ir_limit: only the first N samples play (= direct convolution with the IR cut at N); IR_MAX / out of range: all of it */
+    {
+        const int n = 4096, T = 20000;
+        std::vector<float> h(n), x(T), y(T);
+        for (int i = 0; i < n; i++) h[i] = rnd() * expf(-(float)i / 900.0f);
+        std::vector<uint8_t> blob(16 + 4 * n);
+        uint32_t v = 1; float sr = 48000.0f;
+        memcpy(&blob[0], "OSIR", 4); memcpy(&blob[4], &v, 4); v = (uint32_t)n; memcpy(&blob[8], &v, 4);
+        memcpy(&blob[12], &sr, 4); memcpy(&blob[16], h.data(), 4 * n);
+        ir_load(blob.data(), blob.size());
+        for (int i = 0; i < T; i++) x[i] = rnd() * 0.5f;
+        const int lim[] = {384, 512, 1024, 2048, 4096, 100000};
+        for (int L : lim) {
+            ir_limit(L); ir_reset();
+            for (int i = 0; i < T; i += 32) ir_process(&x[i], &y[i], 32);
+            int m = L < n ? L : n;
+            double maxerr = 0;
+            for (int i = 0; i < T; i++) {
+                double acc = 0;
+                for (int k = 0; k < m && k <= i; k++) acc += (double)h[k] * x[i - k];
+                maxerr = fmax(maxerr, fabs(acc - y[i]));
+            }
+            bool ok = maxerr < 1e-4;
+            printf("%s IR limited to %5d samples = the IR cut there (max error %.2e)\n", ok ? "PASS" : "FAIL", L, maxerr); fails += !ok;
+        }
+        ir_limit(4096);
+    }
     /* in-place processing and unloaded passthrough */
     std::vector<float> a(64), b(64);
     for (int i = 0; i < 64; i++) a[i] = b[i] = rnd();

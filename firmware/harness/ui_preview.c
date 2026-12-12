@@ -72,6 +72,7 @@ static volatile float eq_par[16] = {20, 3, 100, 0, 250, 1, -2, 800, 0.9f, 0, 250
 static volatile float eq_g6[7] = {3, 1, -2, 0, 2, 4, 0}, eq_g10[11] = {-6, 2, 4, 1, -3, -2, 0, 3, 5, -4, 0};
 static volatile float geq_on = 1, geq[16] = {40, 0, 100, 0, 250, 1, -4, 400, 1.5f, 0, 2500, 1, 2, 4000, 12000, 0};
 static volatile float mod_on = 0, mod_type = 0, rev_on = 1, rev_type = 0, delay_type = 0, delay_note = 1;
+static volatile float mod_level = 0, delay_level = 0, rev_level = 0, preset_level = 0, scene_lvl[4], s_meter_db = -12;
 static volatile float mod_kv[9][5] = {
     {0.8f, 0.5f, 0.5f}, {4, 0.4f}, {0.3f, 0.7f, 0.5f, 0.5f}, {0.5f, 0.8f, 0.4f, 1}, {2, 0.7f, 0}, {5, 0.6f, 0.3f},
     {0, 0.7f, 1}, {0.6f, 0.7f, 0.5f, 0, 1}, {10, 0.5f}};
@@ -91,9 +92,11 @@ static const char *cab_model_label(int g) { return g == 0 ? "Ampeg 8x10" : "?"; 
 static const char *cab_var_label(int v) { return v == 0 ? "SM57" : v == 1 ? "Beta52" : "?"; }
 static volatile float delay_on = 0, delay_time = 350, level = 0.45f;
 static volatile float od_type = 0;
-static volatile float od_k[18][4] = {{0}, {.5f, .5f, .5f, .5f}, {.5f, .5f, .5f, .5f}, {.5f, .5f, .5f, .5f}, {.5f, .5f, .5f, .5f},
-    {.5f, .5f, .5f, .5f}, {.5f, .5f, .5f, .5f}, {.5f, .5f, .5f, .5f}, {.5f, .5f, .5f, .5f}, {.5f, .5f, .5f, .5f}, {.5f, .5f, .5f, .5f},
-    {.5f, .5f, .5f, .5f}, {.5f, .5f, .5f, .5f}, {.5f, .5f, .5f, .5f}, {.5f, .5f, .5f, .5f}, {.5f, .5f, .5f, .5f}, {.5f, .5f, .5f, .5f}, {.5f, .5f, .5f, .5f}};
+#define OD_ODK 8
+static volatile float od_k[23][8] = {{0}, {.5f, .5f, .5f, .5f}, {.5f, .5f, .5f, .5f}, {.5f, .5f, .5f, .5f}, {.5f, .5f, .5f, .5f}, {.5f, .5f, .5f, .5f}, {.5f, .5f, .5f, .5f}, {.5f, .5f, .5f, .5f}, {.5f, .5f, .5f, .5f}, {.5f, .5f, .5f, .5f}, {.5f, .5f, .5f, .5f}, {.5f, .5f, .5f, .5f}, {.5f, .5f, .5f, .5f}, {.5f, .5f, .5f, .5f}, {.5f, .5f, .5f, .5f}, {.5f, .5f, .5f, .5f}, {.5f, .5f, .5f, .5f}, {.5f, .5f, .5f, .5f}, {.5f, .5f, .5f, .5f}, {.5f, .5f, .5f, .5f}, {.5f, .5f, .5f, .5f}, {.5f, .5f, .5f, .5f}, {.5f, .5f, .5f, .5f}};
+static char *put(char *o, const char *s) { while (*s) *o++ = *s++; *o = 0; return o; }   /* (blocks.h's seconds label) */
+static char *fmt_u(char *o, uint32_t v) { char t[12]; int n = 0; do t[n++] = (char)('0' + v % 10); while ((v /= 10) != 0); while (n) *o++ = t[--n]; return o; }
+static volatile float cab_len = 4;
 #include "../apps/v7-ui/blocks.h"
 
 /* fake presets: 20 slots, a few used */
@@ -147,7 +150,7 @@ static const struct ui_group groups[] = {{"Display", g_display, 7, 0}, {"Control
 /* v56: Settings > Buttons (rows as the firmware's g_buttons, sample values) and the groups in their new order */
 static int b_listen = -1;
 static const char *const b_vals[] = {"Home", "Sys", "Save", "G-EQ", "None", "EQ + Mod", "Delay + Reverb", "Gate+OD/FX+Amp",
-    "Save + Home", "None", "None", "None", "None", "None", "Gate", "OD/FX", "Amp", "Cab", "EQ", "Mod", "Delay", "Reverb"};
+    "Save + Home", "None", "None", "None", "None", "None", "Gate", "DRV/COMP", "Amp", "Cab", "EQ", "Mod", "Delay", "Reverb"};
 static const char *brow(int a, int run)
 {
     if (run) { b_listen = a; return "Turn: cancel, press: none"; }
@@ -184,11 +187,12 @@ static int pscene;                                         /* v42: the scene sho
 static int pmode;                                          /* v43: the footswitch mode tag (0: none, 1..3) */
 static uint16_t ptag;                                      /* v57: its box colour (0: none) */
 static void scene_go(int c) { pscene = c + 1; }
+static uint8_t pbeat;
 static uint8_t pko;                                        /* v62: knob only (the Tiny Stomp): UI_KO_* */
 static void prefs(void)
 {
     struct ui_prefs p = {(uint8_t)nsize, (uint8_t)tiles, fsbar > 0.5f, sdsp > 0.5f, (uint8_t)sbat, 30, 1, 1, 0, 0, wrap > 0.5f,
-                         {(uint8_t)fsl, (uint8_t)fsr}, 120, (uint8_t)pscene, (uint8_t)pmode, 0, ptag, 0, pko};
+                         {(uint8_t)fsl, (uint8_t)fsr}, 120, (uint8_t)pscene, (uint8_t)pmode, 0, ptag, 0, pko, pbeat, 3};
     ui_set_prefs(&p);
 }
 
@@ -199,9 +203,9 @@ static const char *lab_bpm(int i) { static char b[12]; snprintf(b, sizeof b, "%d
 /* v58: a free chain: the eight, then the copies (Delay 2, ...), as main.c builds ublk */
 static struct ui_block fcb[17];
 static volatile float fpos[17], fon[9] = {1, 1, 1, 1, 1, 0, 1, 1, 1}, add_req = -1;
-static const char *const fnm[9] = {"OD/FX 2", "OD/FX 3", "EQ 2", "EQ 3", "Mod 2", "Mod 3", "Delay 2", "Delay 3", "Reverb 2"};
+static const char *const fnm[9] = {"DRV/COMP 2", "DRV/COMP 3", "EQ 2", "EQ 3", "Mod 2", "Mod 3", "Delay 2", "Delay 3", "Reverb 2"};
 static const char *const fab[9] = {"OD 2", "OD 3", "EQ 2", "EQ 3", "MOD 2", "MOD 3", "DLY 2", "DLY 3", "REV 2"};
-static const char *const fkn[8] = {"Gate", "OD/FX", "Amp", "Cab", "EQ", "Mod", "Delay", "Reverb"};
+static const char *const fkn[8] = {"Gate", "DRV/COMP", "Amp", "Cab", "EQ", "Mod", "Delay", "Reverb"};
 static const char *lab_add(int k) { return k == 2 ? "Amp (in the chain)" : k == 6 ? "Delay (2 of 3)" : fkn[k]; }
 static const struct ui_param add_p = {"Add a block", &add_req, 0, 7, 1, UI_LIST, 0, lab_add};
 static void f_remove(int b) { fpos[b] = -1; }
@@ -240,7 +244,7 @@ int main(int argc, char **argv)
     ui_power(&pw); ui_footer(-240, 712);
     ui_init(blocks, NBLOCKS); ui_set_presets(&ui_p); ui_set_chain(pos); ui_set_settings(groups, 8); ui_set_info(info);
     od_type = 8; amp_model = 9;
-    p_load(3); drive_on = 0; ui_input(0, 0, 0);                            shot(dir, "01-home");
+    p_load(3); drive_on = 0; ui_meter(-4, 0, 1); ui_input(0, 0, 0);                            shot(dir, "01-home");
     ui_input(1, 0, 0); ui_input(1, 0, 0);                                  shot(dir, "02-home-od-selected");
     ui_input(0, 1, 0);                                                     shot(dir, "03-odfx-page");
     ui_input(1, 0, 0); ui_input(1, 0, 0); ui_input(0, 1, 0); ui_input(1, 0, 0); shot(dir, "04-odfx-editing-gain");
@@ -280,7 +284,7 @@ int main(int argc, char **argv)
         for (char *c = n; *c; c++) if (*c == ' ') *c = '-';
         shot(dir, n);
     }
-    ui_set_theme(&ui_themes[6]); ui_block_button(1, "OD/FX");            shot(dir, "t6-amber-odfx-page");
+    ui_set_theme(&ui_themes[6]); ui_block_button(1, "DRV/COMP");            shot(dir, "t6-amber-odfx-page");
     ui_set_theme(&ui_themes[0]); ui_input(0, 0, 1); od_type = 0; drive_on = 1; ui_refresh(); shot(dir, "17-home-drive-type0");
 
     /* EQ (v29): the curve on the page and on Home; Parametric, Graphic 6, Graphic 10; the global EQ from Settings */
@@ -318,6 +322,9 @@ int main(int argc, char **argv)
     ui_input(0, 0, 1);                                                     shot(dir, "f5-home-types");
     /* Cab low / high cut (v39) */
     cab_lcut = 40; cab_hcut = 7000; ui_block_button(3, "Cab");              shot(dir, "g1-cab-cuts");
+    for (int i = 0; i < 6; i++) ui_input(1, 0, 0);                         shot(dir, "g1b-cab-length-row");
+    ui_input(0, 1, 0);                                                     shot(dir, "g1c-cab-length-list");
+    ui_input(0, 0, 1);
     cab_lcut = 20; cab_hcut = 20000; ui_refresh();                         shot(dir, "g2-cab-cuts-off");
     /* the tuner (v39): the UI suspended under it, then back */
     ui_input(0, 0, 1);
@@ -500,6 +507,11 @@ int main(int argc, char **argv)
     pscene = 2; prefs(); ui_refresh();                                     shot(dir, "ka-menu-gear-scenes");
     ui_block_button(3, "Cab");                                             shot(dir, "kb-cab-page");
     ui_hold(); pscene = 0;
+    fsl = 0; fsr = 10; pmode = 0; pscene = 0; fsbar = 1; prefs(); for (int i = 0; i < 40; i++) ui_refresh();   shot(dir, "t1-home-tap-bar");
+    pbeat = 1; prefs(); for (int i = 0; i < 3; i++) ui_refresh();   shot(dir, "t1b-home-tap-beat"); pbeat = 0; prefs(); fsl = 10; fsr = 1; prefs(); for (int i = 0; i < 3; i++) ui_refresh(); shot(dir, "t1c-home-tap-left"); fsl = 0; fsr = 10; prefs();
+    ui_tempo(120, "Delay (Tape) = 1/8 dot, 375 ms");                                                         shot(dir, "t2-splash-1");
+    ui_tempo(98, "Delay 1 (Tape) = 1/8 dot, 459 ms\nDelay 2 (Vintage) = 1/4, 612 ms\nDelay 3 (Reverse) = 1/16, 153 ms"); shot(dir, "t3-splash-3");
+    ui_tempo(180, "Delay 2 (Vintage) = 1/8 trip, 1500 ms\nDelay 3 (Reverse) = 1/8 trip, 1500 ms");         shot(dir, "t4-splash-2");
     pko = 0; prefs(); ui_set_menu(0);
     return 0;
 }

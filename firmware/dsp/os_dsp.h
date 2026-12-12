@@ -60,7 +60,7 @@ struct dsp_params {
     float *tap;              /* optional (NULL: none): n samples of the chain's output before the level, through
                                 their own peak limiter (USB recording, independent of the master knob) */
     float od_type;           /* OD/FX type (od_fx.h): 0 = the drive above (drive/tone/mix), 1..17 stock-style types */
-    float od_k[4];           /* that type's knobs, 0..1, in the UI's order; a type change glides through clean (8 ms) */
+    float od_k[8];           /* that type's knobs, 0..1, in the UI's order; a type change glides through clean (8 ms) */
     float eq_type;           /* EQ type (eq_design.h): 0 Parametric, 1 6-band, 2 10-band; a change glides through flat */
     float eq_k[16];          /* that type's knobs in natural units (eq_design.h, EQ_K) */
     float geq_on;            /* global EQ (Parametric) after the output level, on the outputs only (not tap) */
@@ -92,6 +92,10 @@ struct dsp_params {
     int8_t cut;
     /* reverb knobs 4..6 (rev_k holds 0..3): Cloud's low end, diffusion, mod; appended so the layout above stays */
     float rev_kx[5];
+    /* the cab's IR length: play only its first cab_len samples (0, or IR_MAX and more: all of it) */
+    float cab_len;
+    float lvl_db;            /* b78: preset level + scene level, dB (0: none), after the chain, before the tap and the master level */
+    float mod_lvl, delay_lvl, rev_lvl;   /* b78: the Mod / Delay / Reverb blocks' output level, dB (a copy's: x[i].k[15]) */
 };
 
 void dsp_init(float fs);
@@ -100,6 +104,9 @@ void dsp_init(float fs);
  * dsp_process is not running (the tuner calls it while the chain is idle). */
 void dsp_reset(void);
 void dsp_process(const float *in, float *out, int n, const struct dsp_params *p);
+/* b78: the chain's peak (linear, 0..1+) since the last call, measured before the master level; resets it */
+float dsp_peak_take(void);
+float dsp_msq_take(void);    /* b85: the mean square (the average level) since the last call */
 /* v59e: the dearest block since the last reset: its cycles (returned) and each instance's (each[0..DSP_INST); each[DSP_INST]:
  * the rest of dsp_process). Zero on the desktop. */
 uint32_t dsp_prof(uint32_t *each, int reset);

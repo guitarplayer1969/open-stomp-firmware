@@ -44,20 +44,23 @@ static int xslot(int kind, const volatile float *v)
         if (v == &drive) return 0;
         if (v == &tone) return 1;
         if (v == &mix) return 2;
-        if (v >= &od_k[0][0] && v < &od_k[0][0] + OD_TYPES * 4) return (int)(v - &od_k[0][0]) % 4;
+        if (v >= &od_k[0][0] && v < &od_k[0][0] + OD_TYPES * OD_ODK) return (int)(v - &od_k[0][0]) % OD_ODK;
         return -1;
     case 4:
         if (v >= eq_par && v < eq_par + EQ_K) return (int)(v - eq_par);
         if (v >= eq_g6 && v < eq_g6 + 7) return (int)(v - eq_g6);
         if (v >= eq_g10 && v < eq_g10 + 11) return (int)(v - eq_g10);
         return -1;
-    case 5: return v >= &mod_kv[0][0] && v < &mod_kv[0][0] + 45 ? (int)(v - &mod_kv[0][0]) % 5 : -1;
+    case 5: if (v == &mod_level) return 15;
+            return v >= &mod_kv[0][0] && v < &mod_kv[0][0] + 45 ? (int)(v - &mod_kv[0][0]) % 5 : -1;
     case 6:
         if (v == &delay_time) return 4;
         if (v == &delay_note) return 5;
+        if (v == &delay_level) return 15;
         return v >= &dly_kv[0][0] && v < &dly_kv[0][0] + 24 ? (int)(v - &dly_kv[0][0]) % 4 : -1;
     case 8: return v >= &xk[DSP_WAH][0] && v < &xk[DSP_WAH][0] + DSP_XK ? (int)(v - &xk[DSP_WAH][0]) : -1;
-    default: return v >= &rev_kv[0][0] && v < &rev_kv[0][0] + 54 ? (int)(v - &rev_kv[0][0]) % 9 : -1;
+    default: if (v == &rev_level) return 15;
+             return v >= &rev_kv[0][0] && v < &rev_kv[0][0] + 54 ? (int)(v - &rev_kv[0][0]) % 9 : -1;
     }
 }
 static int x_t(int i) { int t = (int)(x_type[i] + 0.5f), n = x_ntypes(DSP_XKIND(i)); return t >= 0 && t < n ? t : 0; }
@@ -170,7 +173,7 @@ __attribute__((noipa)) static void ublk_build(void)
 
 /* ---- adding, removing, converting --------------------------------------------------------------------------- */
 #define NKIND (DSP_BLOCKS + 1)                              /* v60e: + the Wah (kind 8) */
-static const char *const kind_name[NKIND] = {"Gate", "OD/FX", "Amp", "Cab", "EQ", "Mod", "Delay", "Reverb", "Wah"};
+static const char *const kind_name[NKIND] = {"Gate", "DRV/COMP", "Amp", "Cab", "EQ", "Mod", "Delay", "Reverb", "Wah"};
 static int kind_max(int kind) { int n = 0; for (int b = 0; b < NINST; b++) n += DSP_KIND(b) == kind; return n; }
 static int kind_count(int kind) { int n = 0; for (int b = 0; b < NINST; b++) n += DSP_KIND(b) == kind && inst_in(b); return n; }
 static int chain_count(void) { int n = 0; for (int b = 0; b < NINST; b++) n += inst_in(b); return n; }

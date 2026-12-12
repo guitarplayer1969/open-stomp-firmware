@@ -21,7 +21,7 @@ USB = "--usb" in sys.argv
 ALLOWED = {0x402F0004, 0x402F002C, 0x402F0080, 0x402F0084, 0x402F0094, 0x402F0098,
            0x401BC084, 0x401BC088} | {0x402F0010 + 4 * n for n in (1, 2, 3, 4, 5, 6, 8)}
 # module button lights (stock's light table): only these pins may be driven on GPIO1/GPIO3
-LIGHTS = {"Gate": (0x401BC000, 26, 0), "OD/FX": (0x401BC000, 23, 0), "Amp": (0x401B8000, 21, 0),
+LIGHTS = {"Gate": (0x401BC000, 26, 0), "DRV/COMP": (0x401BC000, 23, 0), "Amp": (0x401B8000, 21, 0),
           "Cab": (0x401BC000, 27, 0), "EQ": (0x401C0000, 17, 0), "Mod": (0x401B8000, 17, 0),
           "Delay": (0x401B8000, 11, 0), "Reverb": (0x401BC000, 14, 1)}
 LIGHT_OK = {base: sum(1 << b for p, b, _ in LIGHTS.values() if p == base) for base in (0x401B8000, 0x401BC000, 0x401C0000)}

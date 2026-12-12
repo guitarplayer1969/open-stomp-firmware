@@ -69,7 +69,7 @@ boot_bin.write_bytes(copy)
 r0 = res_at - nd.FLASH_BASE                                       # v48: the resource area as the update leaves it
 (work / "boot-copy-res.bin").write_bytes(p[r0:r0 + 0x40000])
 shutil.copyfile(build / "v7-ui.elf", work / "boot-copy.elf")      # emu_lcd's IT-block workaround needs the ELF
-args = ["none", "--audio", "--usb", "--lights=Gate,OD/FX,Amp,Cab"]
+args = ["none", "--audio", "--usb", "--lights=Gate,DRV/COMP,Amp,Cab"]
 env = dict(os.environ)
 if boot != nd.APP_BASE:
     env["EMU_MODEL"] = "3"                                        # the Tiny Stomp's unit config

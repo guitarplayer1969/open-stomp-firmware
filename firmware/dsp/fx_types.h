@@ -127,7 +127,7 @@ struct Mod {
         for (float &a : a_prev) a = 0;
         warm = (int)(0.025f * fs / 32.0f) + 1;              /* 25 ms: longer than any of its delays (detune: 21 ms) */
     }
-    void run(const float *x, int n);
+    __attribute__((optimize("Os"))) void run(const float *x, int n);   /* (Os: nine types inlined was 12.8 KB of the app's code space, 3.5 KB at Os) */
     void process(float *x, int n, bool on, int t, const float *kn, float k)
     {
         if (t < 0 || t >= MOD_TYPES) t = MOD_CHORUS;
@@ -152,7 +152,7 @@ struct Mod {
     }
 };
 
-inline void Mod::run(const float *x, int n)
+inline __attribute__((optimize("Os"))) void Mod::run(const float *x, int n)
 {
     switch (type) {
     case MOD_CHORUS: {                                       /* rate, depth, mix: the v13 chorus */
@@ -311,7 +311,7 @@ struct Delay {
         l1 = Lfo(); l2 = Lfo(); lp = hpz = hpx = 0; ph = 0; held = 0;
     }
     /* on: feed it (off: the repeats ring out); ms: delay time; kn: feedback, mix, then the type's own */
-    void process(float *x, int n, bool on, int t, float ms, const float *kn, float k)
+    __attribute__((optimize("Os"))) void process(float *x, int n, bool on, int t, float ms, const float *kn, float k)
     {
         if (t < 0 || t >= DLY_TYPES) t = DLY_DIGITAL;
         if (type < 0) reset(t, kn);
@@ -462,7 +462,7 @@ struct Room {                                               /* the v13 Freeverb 
 
 struct Hall {                                               /* 8-line FDN: diffusers, Hadamard feedback, damping */
     static constexpr int N = 8, MODX = 24;
-    DL pre, df[4], l[N], cd4[4], ia[2];                     /* cd4, ia: Cloud's cascaded and in-tank diffusers */
+    DL pre, df[4], l[N], cd4[4], ia[2], cx[2];              /* cd4, cx, ia: Cloud's cascaded (the long smear: its bloom) and in-tank diffusers */
     float lpz[N] = {0}, g[N] = {0}, rt = -1, c_damp = 0.3f, fs = 48000.0f;
     Lfo m1, m2;
     int len[N] = {0};
@@ -471,12 +471,12 @@ struct Hall {                                               /* 8-line FDN: diffu
     void init(float *&m, float f, bool cl = false)
     {
         static const int L[N] = {1601, 1867, 2053, 2251, 2399, 2617, 2789, 3011}, D[4] = {229, 173, 613, 449};
-        static const int C[4] = {1031, 1327, 1777, 2269}, I[2] = {337, 491};
+        static const int C[4] = {1031, 1327, 1777, 2269}, I[2] = {337, 491}, X[2] = {3313, 4177};
         fs = f; cloud = cl; hi = ho = 0;
         pre.init(m, 4800);
         for (int i = 0; i < 4; i++) df[i].init(m, D[i]);
         for (int i = 0; i < N; i++) { l[i].init(m, L[i] + MODX); len[i] = L[i]; lpz[i] = 0; }
-        if (cl) { for (int i = 0; i < 4; i++) cd4[i].init(m, C[i]); ia[0].init(m, I[0]); ia[1].init(m, I[1]); }
+        if (cl) { for (int i = 0; i < 4; i++) cd4[i].init(m, C[i]); ia[0].init(m, I[0]); ia[1].init(m, I[1]); cx[0].init(m, X[0]); cx[1].init(m, X[1]); }
         rt = -1; m1 = Lfo(); m2 = Lfo(); m2.ph = 0.37f;
     }
     /* hall: decay, pre-delay ms, tone, (mix). Cloud (BigSky-style): decay, pre-delay ms, tone, (mix), low end,
@@ -490,7 +490,7 @@ struct Hall {                                               /* 8-line FDN: diffu
         float cd = onepole(1500.0f * osm::exp2(3.0f * clampf(k[2], 0.0f, 1.0f)), fs);
         c_damp += (cd - c_damp) * kc;
         int pd = (int)(clampf(k[1], 0.0f, 99.0f) * 0.001f * fs) + 1;
-        float df_ = cloud ? 0.78f * clampf(k[5], 0.0f, 1.0f) : 0.7f, dg2 = cloud ? 0.75f * df_ : 0.6f;
+        float df_ = cloud ? 0.40f + 0.45f * clampf(k[5], 0.0f, 1.0f) : 0.7f, dg2 = cloud ? df_ : 0.6f;   /* Cloud: 0.40 .. 0.85: the high end smears an onset over ~half a second (bloom) */
         float me = cloud ? 1.0f + 21.0f * clampf(k[6], 0.0f, 1.0f) : 8.0f;
         float hc = cloud ? onepole(500.0f * osm::exp2(-4.6f * clampf(k[4], 0.0f, 1.0f)), fs) : 0.0f;   /* 500 .. 20 Hz */
         m1.block(cloud ? 0.31f : 0.6f, n, fs); m2.block(cloud ? 0.47f : 0.83f, n, fs);
@@ -499,12 +499,12 @@ struct Hall {                                               /* 8-line FDN: diffu
             float x = pre.tap(pd) * 0.35f;
             if (cloud) { hi += hc * (x - hi); x -= hi; }
             x = ap(df[0], x, df_); x = ap(df[1], x, df_); x = ap(df[2], x, dg2); x = ap(df[3], x, dg2);
-            if (cloud) for (int j = 0; j < 4; j++) x = ap(cd4[j], x, dg2);
+            if (cloud) { for (int j = 0; j < 4; j++) x = ap(cd4[j], x, dg2); x = ap(cx[0], x, dg2); x = ap(cx[1], x, dg2); }
             float o[N], s1 = me * m1.at(i), s2 = me * m2.at(i);
             for (int j = 0; j < N; j++) {
-                float r = j == 0 ? l[j].tapf((float)len[j] + s1) : j == 5 ? l[j].tapf((float)len[j] + s2)
-                        : cloud && j == 2 ? l[j].tapf((float)len[j] - s1) : cloud && j == 7 ? l[j].tapf((float)len[j] - s2)
-                        : l[j].tap(len[j]);
+                float sj = cloud ? ((j & 1) ? s2 : s1) * ((j & 2) ? -1.0f : 1.0f)   /* Cloud: every line moves, two LFOs, in pairs of opposite sign */
+                         : j == 0 ? s1 : j == 5 ? s2 : 0.0f;
+                float r = sj != 0.0f ? l[j].tapf((float)len[j] + sj) : l[j].tap(len[j]);
                 lpz[j] += c_damp * (r - lpz[j]);
                 o[j] = lpz[j] * g[j];
             }
@@ -673,7 +673,7 @@ struct Rev {
         used = (int)(m - arena);
     }
     /* on: feed it (off: the tail rings out); kn: the type's knobs, the last one its mix */
-    void process(float *x, int n, bool on, int t, const float *kn, float k)
+    __attribute__((optimize("Os"))) void process(float *x, int n, bool on, int t, const float *kn, float k)
     {
         if (t < 0 || t >= REV_TYPES) t = REV_ROOM;
         if (type < 0) reset(t, kn);                         /* (the arena is zero from init) */

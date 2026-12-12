@@ -76,13 +76,24 @@ static volatile float gate_on = 1, gate_thr = -60, drive_on = 1, drive = 0.3f, t
 /* OD/FX: the type (0 = the drive above, 1..9 = dsp/od_fx.h) and each type's knobs, 0..1 (kept per type) */
 static volatile float od_type = 0;
 #define OD_K5 {.5f, .5f, .5f, .5f}
-static volatile float od_k[18][4] = {
+#define OD_ODK 8                                       /* knobs per type (dsp/od_fx.h ODK) */
+static volatile float od_k[23][OD_ODK] = {
     {0, 0, 0, 0}, OD_K5, OD_K5, OD_K5, OD_K5, OD_K5, OD_K5, OD_K5, OD_K5, OD_K5,
-    OD_K5, OD_K5, OD_K5, OD_K5, OD_K5, OD_K5, OD_K5, OD_K5};          /* 10..17: DS1 .. Timmy */
+    OD_K5, OD_K5, OD_K5, OD_K5, OD_K5, OD_K5, OD_K5, OD_K5,           /* 10..17: DS1 .. Timmy */
+    {.4f, 0, 0, .5f},                                  /* 18 Studio Pre: gain, HPF, LPF, output */
+    {.5f, .4f, .4f, 0},                                /* 19 Bass DI: volume, bass, treble, low cut (flat at .4) */
+    {.3f, .5f, .5f, .5f, .5f, .5f, .5f, 0},            /* 20 Acoustic Pre: flat, notch off */
+    {.3f, .5f, .5f, .5f}, {.5f, .4f, .5f, .5f}};       /* 21 JFET Boost: boost, level, tone, bass; 22 Ross Comp: sensitivity, ratio, attack, level */
+static volatile float mod_level = 0, delay_level = 0, rev_level = 0;   /* b78: the Mod / Delay / Reverb blocks' output level, dB */
+static volatile float preset_scn = 4;                                   /* b83: scenes used: next / previous scene cycles 1..this (per preset) */
+static int scene_cur;                                                   /* (defined below) */
+static volatile float preset_level = 0, scene_lvl[4];                   /* b78: the preset's level, dB; b85: each scene's own level (not part of the scenes' values) */
+static volatile float s_home_meter = 1, s_scn_splash = 1;               /* b85: Settings: the meter across Home; the scene splash */
+static volatile float s_meter_db = -30;                                  /* b78: the output meter (the Preset page), dB, whole */
 static volatile float amp_on = 1, amp_in = 0, amp_out = 0, amp_model = 0;
 static float amp_norm_db;                              /* level match from the model's loudness */
 
-static volatile float cab_on = 1, cab_ir = 0, cab_level = 0, cab_lcut = EQ_LCUT_OFF, cab_hcut = EQ_HCUT_OFF;   /* (cuts: v39) */
+static volatile float cab_on = 1, cab_ir = 0, cab_level = 0, cab_lcut = EQ_LCUT_OFF, cab_hcut = EQ_HCUT_OFF, cab_len = 2;   /* (cuts: v39; cab_len: how much of the IR plays (default 2 = 1024), 0..4 = 384 / 512 / 1024 / 2048 / 4096 samples) */
 /* EQ: the type (dsp/eq_design.h) and each type's knobs, kept per type. eq_par = Parametric, whose bass / mid / mid Hz /
  * treble keep the v28 EQ's keys (eq_bass ...), so old presets sound the same. */
 static volatile float eq_on = 0, eq_type = 0;
@@ -93,6 +104,9 @@ static volatile float geq_on = 0, geq[EQ_K] = EQ_PAR_DEFAULT;
 /* Mod / Delay / Reverb (dsp/fx_types.h): the type and each type's knobs in natural units, kept per type. The type-0
  * knobs (Chorus, Digital, Room) keep the v33 keys (mod_rate ..., delay_fb, delay_mix, rev_decay ...). */
 static volatile float mod_on = 0, mod_type = 0, rev_on = 0, rev_type = 0, delay_type = 0, delay_note = 1;
+/* Per preset (custom): its own footswitch jobs (pfs_on; pfs_mode: the mode it starts in, 4: as it is) and its own tempo
+ * (ptempo_on, ptempo_bpm); stored with the preset like any key (see fs_scope_sync) */
+static volatile float pfs_on = 0, pfs_mode = 4, pfs_l = 10, pfs_r = 8, pfs_hl = 0, pfs_hr = 0, ptempo_on = 0, ptempo_bpm = 120;
 static volatile float mod_kv[9][5] = {
     {0.8f, 0.5f, 0.5f}, {4, 0.4f}, {0.3f, 0.7f, 0.5f, 0.5f}, {0.5f, 0.8f, 0.4f, 1}, {2, 0.7f, 0}, {5, 0.6f, 0.3f},
     {0, 0.7f, 1}, {0.6f, 0.7f, 0.5f, 0, 1}, {10, 0.5f}};
@@ -363,6 +377,7 @@ static volatile int bt_audio;                              /* v48c: Bluetooth au
 static volatile float in_gain, rec_gain, play_gain, monitor;   /* Settings (prefs_apply) */
 static volatile int rec_src;
 static volatile float s_play_knob, s_wrap;
+static volatile float s_pre_lo = 1, s_pre_hi = PRESET_COUNT;   /* b83: next / previous preset stays in lo..hi (1-based); next / previous scene in 1..s_scn_n */
 /* ---- tuner (v39): both footswitches. The outputs crossfade (TUN_FADE_S) from the chain to the dry input at the master
  * level (or to silence: Settings > Tuner > Output), while the chain's input fades out; once there, the chain rests
  * (dsp_process is not called: the main loop gets the CPU for the tuner) and tun_idle says so. On the way out the main
@@ -422,7 +437,7 @@ static float ovl_cost(int inst)
     static const float eq[3] = {0.7f, 0.6f, 1.0f};
     static const float mod[9] = {0.9f, 0.6f, 0.8f, 1.4f, 1.7f, 0.7f, 1.1f, 0.8f, 2.0f};
     static const float dly[6] = {0.7f, 1.6f, 1.8f, 0.8f, 1.7f, 1.0f};
-    static const float rev[6] = {3.1f, 6.4f, 5.1f, 2.7f, 6.1f, 8.0f}, rev_x[6] = {6.5f, 9.7f, 11.6f, 3.5f, 12.6f, 12.0f};
+    static const float rev[6] = {3.1f, 6.4f, 5.1f, 2.7f, 6.1f, 9.5f}, rev_x[6] = {6.5f, 9.7f, 11.6f, 3.5f, 12.6f, 13.5f};
     int x = inst - DSP_X0;
     float tv = x < 0 ? 0.0f : x_type[x];
     switch (DSP_KIND(inst)) {
@@ -498,7 +513,8 @@ static void proc(const float *in, float *out_l, float *out_r, int n)
                                eq_on, {0, 0, 0, 0}, mod_on, 0, 0, 0,
                                rev_on, 0, 0, 0, {0}, rec_tap, od_type, {0, 0, 0, 0},
                                0, {0}, 0, {0}, 0, {0}, 0, {0}, 0, {0},     /* (EQ, global EQ, mod / delay / reverb: below) */
-                               cab_lcut, cab_hcut, 0, {0}, {{0, 0, {0}}}, 0, {0, 0, 0, 0, 0}};
+                               cab_lcut, cab_hcut, 0, {0}, {{0, 0, {0}}}, 0, {0, 0, 0, 0, 0}, (float)(((const uint16_t[5]){384, 512, 1024, 2048, 4096})[ovl_t(cab_len, 5)]),
+                               0, 0, 0, 0};
         if (preset_cut) { p.cut = 1; preset_cut = 0; }     /* v59e: the first block after a preset change */
         for (int k = 0; k < DSP_BLOCKS; k++) p.order[k] = (int8_t)k;
         int cn = chain_len;                                /* v58: the chain as a list (fixed: the eight) */
@@ -509,12 +525,13 @@ static void proc(const float *in, float *out_l, float *out_r, int n)
             for (int j = 0; j < DSP_XK; j++) p.x[i].k[j] = xk[i][j];
         }
         int t = (int)(od_type + 0.5f);
-        if (t < 0 || t > 17) t = 0;
-        for (int k = 0; k < 4; k++) p.od_k[k] = od_k[t][k];
+        if (t < 0 || t > 22) t = 0;
+        for (int k = 0; k < OD_ODK; k++) p.od_k[k] = od_k[t][k];
         int et = eq_t();
         p.eq_type = (float)et;
         eq_knobs(et, p.eq_k);
         p.geq_on = geq_on;
+        p.mod_lvl = mod_level; p.delay_lvl = delay_level; p.rev_lvl = rev_level; p.lvl_db = preset_level + scene_lvl[scene_cur & 3];
         for (int k = 0; k < EQ_K; k++) p.geq_k[k] = geq[k];
         int mt = (int)(mod_type + 0.5f), dt = (int)(delay_type + 0.5f), rt = (int)(rev_type + 0.5f);
         mt = mt < 0 || mt > 8 ? 0 : mt; dt = dt < 0 || dt > 4 ? 0 : dt; rt = rt < 0 || rt > 4 ? 0 : rt;
@@ -710,6 +727,8 @@ static const struct { const char *key; volatile float *v; float lo, hi; uint8_t 
     {"gate", &gate_on, 0, 1, 0}, {"gate_thresh", &gate_thr, -80, -20, 0}, {"drive_on", &drive_on, 0, 1, 0},
     {"drive", &drive, 0, 1, 0}, {"tone", &tone, 0, 1, 0}, {"mix", &mix, 0, 1, 0}, {"amp", &amp_on, 0, 1, 0},
     {"amp_in", &amp_in, -24, 24, 0}, {"amp_out", &amp_out, -36, 12, 0}, {"amp_model", &amp_model, 0, M_COUNT - 1, 0},
+    {"pfs_on", &pfs_on, 0, 1, 0}, {"pfs_mode", &pfs_mode, 0, 4, 0}, {"pfs_l", &pfs_l, 0, 40, 0}, {"pfs_r", &pfs_r, 0, 40, 0},
+    {"pfs_hl", &pfs_hl, 0, 41, 0}, {"pfs_hr", &pfs_hr, 0, 41, 0}, {"ptempo_on", &ptempo_on, 0, 1, 0}, {"ptempo_bpm", &ptempo_bpm, 40, 240, 0},
     {"cab", &cab_on, 0, 1, 0}, {"cab_ir", &cab_ir, 0, M_COUNT - 1, 0}, {"cab_level", &cab_level, -24, 12, 0},
     {"eq", &eq_on, 0, 1, 0}, {"eq_type", &eq_type, 0, EQ_TYPES - 1, 0},
     {"eq_lcut", &eq_par[0], 20, 1000, 20}, {"eq_bass", &eq_par[1], -15, 15, 20}, {"eq_bass_hz", &eq_par[2], 40, 500, 20},
@@ -794,7 +813,7 @@ static const struct { const char *key; volatile float *v; float lo, hi; uint8_t 
     XHEAD("rev2", 8, 5), XK4("rev2", 8), XKEY("rev2", 8, 4), XKEY("rev2", 8, 5), XKEY("rev2", 8, 6), XKEY("rev2", 8, 7), XKEY("rev2", 8, 8),
     XHEAD("wah", 9, DSP_WAH_MODELS - 1), {"wah_pos", &xk[9][0], 0, 1, 109}, {"wah_mix", &xk[9][1], 0, 1, 109},
     {"wah_level", &xk[9][2], -24, 12, 109},
-    {"od_type", &od_type, 0, 17, 0},
+    {"od_type", &od_type, 0, 22, 0},
     {"redcomp_output", &od_k[1][0], 0, 1, 1}, {"redcomp_sens", &od_k[1][1], 0, 1, 1},
     {"rscomp_sustain", &od_k[2][0], 0, 1, 2}, {"rscomp_level", &od_k[2][1], 0, 1, 2},
     {"ydist_output", &od_k[3][0], 0, 1, 3}, {"ydist_dist", &od_k[3][1], 0, 1, 3},
@@ -815,7 +834,20 @@ static const struct { const char *key; volatile float *v; float lo, hi; uint8_t 
     {"boost_gain", &od_k[16][0], 0, 1, 16}, {"boost_volume", &od_k[16][1], 0, 1, 16},
     {"timmy_volume", &od_k[17][0], 0, 1, 17}, {"timmy_gain", &od_k[17][1], 0, 1, 17},
     {"timmy_bass", &od_k[17][2], 0, 1, 17}, {"timmy_treble", &od_k[17][3], 0, 1, 17},
-    {"cab_lcut", &cab_lcut, EQ_LCUT_OFF, 1000, 0}, {"cab_hcut", &cab_hcut, 1000, EQ_HCUT_OFF, 0},   /* v39 (older presets: off) */
+    {"studio_gain", &od_k[18][0], 0, 1, 90}, {"studio_hpf", &od_k[18][1], 0, 1, 90}, {"studio_lpf", &od_k[18][2], 0, 1, 90},
+    {"studio_output", &od_k[18][3], 0, 1, 90},
+    {"bassdi_volume", &od_k[19][0], 0, 1, 91}, {"bassdi_bass", &od_k[19][1], 0, 1, 91}, {"bassdi_treble", &od_k[19][2], 0, 1, 91},
+    {"bassdi_lowcut", &od_k[19][3], 0, 1, 91},
+    {"acpre_gain", &od_k[20][0], 0, 1, 92}, {"acpre_volume", &od_k[20][1], 0, 1, 92}, {"acpre_bass", &od_k[20][2], 0, 1, 92},
+    {"acpre_mid", &od_k[20][3], 0, 1, 92}, {"acpre_midfreq", &od_k[20][4], 0, 1, 92}, {"acpre_presence", &od_k[20][5], 0, 1, 92},
+    {"acpre_treble", &od_k[20][6], 0, 1, 92}, {"acpre_notch", &od_k[20][7], 0, 1, 92},
+    {"jfet_boost", &od_k[21][0], 0, 1, 93}, {"jfet_level", &od_k[21][1], 0, 1, 93}, {"jfet_tone", &od_k[21][2], 0, 1, 93},
+    {"jfet_bass", &od_k[21][3], 0, 1, 93},
+    {"ross_sens", &od_k[22][0], 0, 1, 94}, {"ross_ratio", &od_k[22][1], 0, 1, 94}, {"ross_attack", &od_k[22][2], 0, 1, 94},
+    {"ross_level", &od_k[22][3], 0, 1, 94},
+    {"mod_level", &mod_level, -12, 12, 0}, {"delay_level", &delay_level, -12, 12, 0}, {"rev_level", &rev_level, -12, 12, 0},
+    {"preset_level", &preset_level, -12, 12, 0}, {"scenes_used", &preset_scn, 1, 4, 0}, {"scene1_level", &scene_lvl[0], -12, 12, 0}, {"scene2_level", &scene_lvl[1], -12, 12, 0}, {"scene3_level", &scene_lvl[2], -12, 12, 0}, {"scene4_level", &scene_lvl[3], -12, 12, 0},
+    {"cab_lcut", &cab_lcut, EQ_LCUT_OFF, 1000, 0}, {"cab_hcut", &cab_hcut, 1000, EQ_HCUT_OFF, 0}, {"cab_len", &cab_len, 0, 4, 0},   /* v39 (older presets: off) */
 };
 #define NKEYS (sizeof keys / sizeof keys[0])
 /* (v58: more keys than a preset holds: a preset stores the values that differ from the defaults, p_save_named) */
@@ -873,7 +905,9 @@ static int key_scened(unsigned k)                          /* a key that scenes 
 {
     volatile float *v = keys[k].v;
     return v != &amp_model && v != &cab_ir && v != &chain_free && !(v >= &chain_pos[0] && v < &chain_pos[NINST])
-           && v != &xk[DSP_WAH][0];                        /* (v60e: the Wah's position: the pedal's, not a scene's) */
+           && v != &xk[DSP_WAH][0]                         /* (v60e: the Wah's position: the pedal's, not a scene's) */
+           && !(v >= &pfs_on && v <= &ptempo_bpm)
+           && v != &preset_level && v != &preset_scn && !(v >= &scene_lvl[0] && v <= &scene_lvl[3]);                          /* (b78: the preset's level: all scenes share it; scene_level differs per scene) */         /* (the preset's footswitches and tempo: all scenes share them) */
 }
 __attribute__((noipa)) static void scenes_reset(void)       /* all four = the values in use (no preset, or a load); tests call it */
 {
@@ -945,6 +979,7 @@ __attribute__((noipa)) static int chain_normalize(void)
 
 static int keyeq(const char *a, const char *b) { while (*a && *a == *b) { a++; b++; } return *a == *b; }
 
+static void fs_load_hook(int after);                       /* (below: the preset's own footswitches and tempo) */
 static int p_load_(int i, int record)                     /* record: remember it for power-on */
 {
     if (!flash_ok || i < 0 || i >= PRESET_COUNT) return -1;
@@ -954,6 +989,7 @@ static int p_load_(int i, int record)                     /* record: remember it
      * old chain ran with the new values (preset A's three OD/FX with preset B's Cab: past 100 %, and the overload
      * relief switched the Amp off) */
     audio_dsp_pause(1);
+    fs_load_hook(0);                                       /* (the global footswitches back, before the keys reset) */
     for (unsigned k = 0; k < NKEYS; k++) *keys[k].v = key_default[k];
     cc_preset_clear();
     for (uint32_t j = 0; j < pbuf.n; j++) cc_load_entry(1, pbuf.e[j].key, pbuf.e[j].v);   /* v55: its CC map */
@@ -983,6 +1019,7 @@ static int p_load_(int i, int record)                     /* record: remember it
     preset_cur = i;
     cc_preset_saved();
     x_sync();                                              /* v58: the copies' types as loaded (no reset to defaults) */
+    fs_load_hook(1);                                       /* its own footswitches / tempo, if it has them */
     chain_normalize();                                     /* v59e: the new chain before the DSP runs again */
     preset_cut = 1;
     preset_ms = main_ms;
@@ -1041,12 +1078,15 @@ static int p_save(int i, const char *name) { return p_save_named(i, name); }
  * Unsaved edits are dropped, like on any pedal. Returns the preset loaded, or -1. */
 __attribute__((noipa)) static int preset_step(int dir)       /* noipa: tests call it */
 {
-    int i = preset_cur < 0 ? (dir > 0 ? -1 : PRESET_COUNT) : preset_cur;
-    for (int k = 0; k < PRESET_COUNT; k++) {
+    int lo = (int)s_pre_lo - 1, hi = (int)s_pre_hi - 1;    /* the range, 0-based; a range turned around: all of them */
+    if (lo < 0 || hi >= PRESET_COUNT || lo > hi) { lo = 0; hi = PRESET_COUNT - 1; }
+    int n = hi - lo + 1;
+    int i = preset_cur < lo || preset_cur > hi ? (dir > 0 ? lo - 1 : hi + 1) : preset_cur;   /* outside it: from its start / end */
+    for (int k = 0; k < n; k++) {
         i += dir;
-        if (i < 0 || i >= PRESET_COUNT) {                  /* past the end: wrap (Settings), or stop */
-            if (s_wrap < 0.5f && preset_cur >= 0) { ui_message(dir > 0 ? "Last preset" : "First preset", ""); return -1; }
-            i = (i + PRESET_COUNT) % PRESET_COUNT;
+        if (i < lo || i > hi) {                            /* past the end: wrap (Settings), or stop */
+            if (s_wrap < 0.5f && preset_cur >= lo && preset_cur <= hi) { ui_message(dir > 0 ? "Last preset" : "First preset", ""); return -1; }
+            i = i < lo ? hi : lo;
         }
         if (preset_used[i]) {
             if (p_load(i)) break;
@@ -1122,6 +1162,9 @@ static volatile float s_fsc[4] = {0, 1, 2, 3}, s_fs_colmode = 0, s_fs_bright = 0
 static volatile float s_fs_mode = 0, s_cyc_pre = 1, s_cyc_scn = 1, s_cyc_stomp = 1, s_jump_scn = 0;   /* (every preset
                                                               has its 4 scenes: no "skip Scenes when none", v43b) */
 static volatile float s_both_tap = 0, s_both_hold = 1, s_tun_hold = 1;
+/* Long press on one footswitch in Stomp mode (custom): a job per side (0: none; n: job n - 1, as lab_fs) and how long (ms) */
+static volatile float s_fs_hl = 0, s_fs_hr = 0, s_fs_pt = 2;
+static const uint16_t fs_press_tab[] = {500, 750, 1000, 1500};
 /* v46b: how Looper mode is reached: 0 the EQ + Mod module buttons together (on / off), 1 the footswitches' cycle (tap
  * both, as v45; EQ / Mod then don't wait for each other), 2 both */
 static volatile float s_loop_via = 0;
@@ -1188,6 +1231,14 @@ static const char *lab_bpm(int i)                          /* "120 BPM" */
     put(fmt_u(b, (uint32_t)(i < 0 ? 0 : i)), " BPM");
     return b;
 }
+static const char *lab_num(int i)                          /* "6" */
+{
+    static char t[2][8];
+    static unsigned k;
+    char *b = t[k++ & 1];
+    fmt_u(b, (uint32_t)(i < 0 ? 0 : i))[0] = 0;
+    return b;
+}
 static const uint16_t tun_hold_tab[] = {500, 800, 1200};
 static const char *lab_hz(int i)                           /* "440 Hz" */
 {
@@ -1214,7 +1265,8 @@ static const uint8_t low_bat_tab[] = {0, 5, 10, 20};
 #define FS_SCENE_1    (5 + (int)NBLOCKS)                   /* .. FS_SCENE_1 + 3: scene 1..4 */
 #define FS_LOOP_A     (FS_SCENE_1 + SCENES)                 /* v45: looper record / play / overdub (hold: undo / redo) */
 #define FS_LOOP_B     (FS_LOOP_A + 1)                      /* looper stop / play (hold: clear) */
-#define FS_LAST       FS_LOOP_B
+#define FS_SUBDIV     (FS_LOOP_B + 1)                      /* custom: the delay's Tap note, the next one (1/4 .. 1/16, round) */
+#define FS_LAST       FS_SUBDIV
 static int sidx(volatile float *v);
 /* what footswitch side does now, by the mode (a job number as lab_fs's) */
 __attribute__((noipa)) static int fs_job(int side)          /* noipa: tests call it */
@@ -1225,6 +1277,11 @@ __attribute__((noipa)) static int fs_job(int side)          /* noipa: tests call
     if (m == 3) return side ? FS_LOOP_B : FS_LOOP_A;
     return sidx(side ? &s_fs_r : &s_fs_l);
 }
+static const char *lab_fs(int i);
+static const char *lab_fsh(int i) { return i <= 0 ? "Nothing" : lab_fs(i - 1); }   /* (long press: 0 none, n job n - 1) */
+LABELS(lab_fs_pt, "0.5 s", "0.75 s", "1 s", "1.5 s")
+LABELS(lab_fs_scope, "Global", "This preset")
+LABELS(lab_fs_start, "Presets", "Scenes", "Stomp", "Looper", "Keep current mode")
 static const char *lab_fs(int i)                           /* 0 / 1 presets, 2 + b: block b on / off */
 {
     static char t[32];
@@ -1236,6 +1293,7 @@ static const char *lab_fs(int i)                           /* 0 / 1 presets, 2 +
     if (i >= FS_SCENE_1 && i < FS_SCENE_1 + SCENES) { fmt_u(put(t, "Scene "), (uint32_t)(i - FS_SCENE_1 + 1))[0] = 0; return t; }
     if (i == FS_LOOP_A) return "Looper: rec / play / dub";
     if (i == FS_LOOP_B) return "Looper: stop / play";
+    if (i == FS_SUBDIV) return "Delay: next subdivision";
     if (i < 2 || i > 2 + (int)NBLOCKS) return "?";
     put(put(t, blocks[i - 2].name), " on/off");
     return t;
@@ -1280,6 +1338,8 @@ static const struct ui_param g_display[] = {
     {"Chain tiles show", &s_tiles, 0, 2, 1, UI_LIST, 0, lab_tiles},
     {"Footswitch bar", &s_bar, 0, 1, 1, UI_ONOFF, 0, 0},
     {"DSP load", &s_dsp, 0, 1, 1, UI_ONOFF, 0, 0},
+    {"Output meter", &s_home_meter, 0, 1, 1, UI_ONOFF, 0, 0},   /* b85: across the top of Home */
+    {"Scene splash", &s_scn_splash, 0, 1, 1, UI_ONOFF, 0, 0},
     {"Battery", &s_battery, 0, 3, 1, UI_LIST, 0, lab_battery},
     {"Edited mark", &s_edited_word, 0, 1, 1, UI_LIST, 0, lab_edited},
     {"Message time", &s_msg, 0, 3, 1, UI_LIST, 0, lab_msg},
@@ -1322,6 +1382,9 @@ static const struct ui_param g_buttons[] = {
     {"Reset the buttons", 0, 0, 0, 0, UI_ACTION, 0, act_bind_reset},
 };
 static const struct ui_param g_footswitch[] = {
+    {"Switches for", &pfs_on, 0, 1, 1, UI_LIST, 0, lab_fs_scope},   /* custom: Global, or this preset's own jobs (rows below) */
+    {"Preset starts in", &pfs_mode, 0, 4, 1, UI_LIST, 0, lab_fs_start},
+    {"Tempo", &ptempo_on, 0, 1, 1, UI_LIST, 0, lab_fs_scope},
     {"Mode", &s_fs_mode, 0, 3, 1, UI_LIST, 0, lab_fs_mode},
     {"Tap both", &s_both_tap, 0, 2, 1, UI_LIST, 0, lab_both},
     {"Hold both", &s_both_hold, 0, 2, 1, UI_LIST, 0, lab_both},
@@ -1333,7 +1396,12 @@ static const struct ui_param g_footswitch[] = {
     {"After a preset: Scenes", &s_jump_scn, 0, 1, 1, UI_ONOFF, 0, 0},
     {"Stomp: left", &s_fs_l, 0, FS_LAST, 1, UI_LIST, 0, lab_fs},
     {"Stomp: right", &s_fs_r, 0, FS_LAST, 1, UI_LIST, 0, lab_fs},
+    {"Long press: left", &s_fs_hl, 0, FS_LAST + 1, 1, UI_LIST, 0, lab_fsh},
+    {"Long press: right", &s_fs_hr, 0, FS_LAST + 1, 1, UI_LIST, 0, lab_fsh},
+    {"Long press time", &s_fs_pt, 0, 3, 1, UI_LIST, 0, lab_fs_pt},
     {"Wrap around", &s_wrap, 0, 1, 1, UI_ONOFF, 0, 0},
+    {"Presets: first", &s_pre_lo, 1, PRESET_COUNT, 1, UI_LIST, 0, lab_num},
+    {"Presets: last", &s_pre_hi, 1, PRESET_COUNT, 1, UI_LIST, 0, lab_num},
     {"At power-on", &s_boot_preset, 0, 2, 1, UI_LIST, 0, lab_boot},
 };
 static const struct ui_param g_audio[] = {
@@ -1453,6 +1521,13 @@ __attribute__((noipa)) static const char *act_pp_delete(int k)
     return 0;
 }
 static const struct ui_param g_preset[] = {
+    {"Output level", &s_meter_db, -30, 12, 1, UI_METER, 1, 0},       /* b78: before the master knob */
+    {"Preset level", &preset_level, -12, 12, 1, UI_DB, 0, 0},
+    {"Scenes used", &preset_scn, 1, 4, 1, UI_LIST, 0, lab_num},   /* b83 */
+    {"Scene 1 level", &scene_lvl[0], -12, 12, 1, UI_DB, 0, 0},
+    {"Scene 2 level", &scene_lvl[1], -12, 12, 1, UI_DB, 0, 0},
+    {"Scene 3 level", &scene_lvl[2], -12, 12, 1, UI_DB, 0, 0},
+    {"Scene 4 level", &scene_lvl[3], -12, 12, 1, UI_DB, 0, 0},
     {"Chain", 0, 0, 0, 0, UI_ACTION, 0, act_chain},
     {"Clear the chain", 0, 0, 0, 0, UI_ACTION, 0, act_chain_clear},
     {"Save / rename", 0, 0, 0, 0, UI_ACTION, 0, act_pp_save},
@@ -1492,12 +1567,13 @@ static struct ui_group groups[NGROUPS];                    /* (as shown: v55: th
 static const struct { const char *key; volatile float *v; float lo, hi; } skeys[] = {
     {"charge_usb", &set_charge_usb, 0, 1}, {"theme", &set_theme, 0, UI_THEMES},
     {"name_size", &s_name_size, 0, 2}, {"tiles", &s_tiles, 0, 2}, {"fs_bar", &s_bar, 0, 1},
-    {"show_dsp", &s_dsp, 0, 1}, {"battery", &s_battery, 0, 3}, {"edited_mark", &s_edited_word, 0, 1}, {"msg_time", &s_msg, 0, 3},
+    {"show_dsp", &s_dsp, 0, 1}, {"home_meter", &s_home_meter, 0, 1}, {"scene_splash", &s_scn_splash, 0, 1}, {"battery", &s_battery, 0, 3}, {"edited_mark", &s_edited_word, 0, 1}, {"msg_time", &s_msg, 0, 3},
     {"knob_rev", &s_knob_rev, 0, 1}, {"accel", &s_accel, 0, 2}, {"hold_move", &s_hold, 0, 4},
     {"list_load", &s_list_load, 0, 1}, {"module_btn", &s_module, 0, 1},
     {"fs_left", &s_fs_l, 0, FS_LAST}, {"fs_right", &s_fs_r, 0, FS_LAST},   /* (v43: Stomp mode's jobs; names kept: Manager) */
     {"fs_mode", &s_fs_mode, 0, 3}, {"fs_both_tap", &s_both_tap, 0, 2}, {"fs_both_hold", &s_both_hold, 0, 2},
-    {"fs_hold_time", &s_tun_hold, 0, 2}, {"knob_menu", &s_ko_menu, 0, 2}, {"knob_fs", &s_ko_fs, 0, 2},   /* (v62) */
+    {"fs_hold_time", &s_tun_hold, 0, 2}, {"fs_hold_left", &s_fs_hl, 0, FS_LAST + 1}, {"fs_hold_right", &s_fs_hr, 0, FS_LAST + 1},
+    {"fs_press_time", &s_fs_pt, 0, 3}, {"knob_menu", &s_ko_menu, 0, 2}, {"knob_fs", &s_ko_fs, 0, 2},   /* (v62) */
     {"fs_cyc_presets", &s_cyc_pre, 0, 1}, {"fs_cyc_scenes", &s_cyc_scn, 0, 1}, {"fs_cyc_stomp", &s_cyc_stomp, 0, 1},
     {"loop_via", &s_loop_via, 0, 2}, {"loop_pos", &s_loop_pos, 0, 1}, {"loop_after", &s_loop_after, 0, 1},
     {"loop_level", &s_loop_level, -12, 6},
@@ -1532,7 +1608,7 @@ static const struct { const char *key; volatile float *v; float lo, hi; } skeys[
     {"btn_on_eq", &bmap[BA_ON0 + 4], 0, BB_ALL}, {"btn_on_mod", &bmap[BA_ON0 + 5], 0, BB_ALL},
     {"btn_on_delay", &bmap[BA_ON0 + 6], 0, BB_ALL}, {"btn_on_rev", &bmap[BA_ON0 + 7], 0, BB_ALL},
     {"fs_to_scenes", &s_jump_scn, 0, 1}, {"list_hold", &s_list_hold, 0, 1},
-    {"show_scenes", &s_show_scn, 0, 1}, {"fs_wrap", &s_wrap, 0, 1},
+    {"show_scenes", &s_show_scn, 0, 1}, {"fs_wrap", &s_wrap, 0, 1}, {"fs_pre_lo", &s_pre_lo, 1, PRESET_COUNT}, {"fs_pre_hi", &s_pre_hi, 1, PRESET_COUNT},
     {"fs_lights", &s_fs_lights, 0, 1}, {"boot_preset", &s_boot_preset, 0, 2},
     {"in_trim", &s_in_trim, -12, 12}, {"ovl_auto", &s_ovl, 0, 1}, {"monitor", &s_monitor, 0, 1},
     {"rec_src", &s_rec_src, 0, 2}, {"rec_db", &s_rec_db, -12, 12}, {"play_level", &s_play, 0, 1},
@@ -1610,6 +1686,39 @@ static const float tap_note[5] = {1.0f, 0.75f, 0.5f, 1.0f / 3.0f, 0.25f};   /* t
 static int tap_n;
 
 static int sidx(volatile float *v) { return (int)(*v + 0.5f); }
+/* ---- a preset's own footswitches and tempo (custom). pfs_on: the preset has its own Stomp jobs and long-press jobs
+ * (the Settings rows then edit the preset's; Save stores them), pfs_mode: the mode it starts in (4: as it is). The live
+ * values (s_fs_l ...) are the preset's while it is "own"; the global ones wait in fs_g and go back when a preset
+ * without its own loads (and are what Settings saves). ptempo_on: loading the preset sets the tempo to ptempo_bpm
+ * (taps then update it; Save stores it); off: the tempo carries over from preset to preset, as before. */
+static float fs_g[4];
+static int fs_own;
+static volatile float *const fs_live[4] = {&s_fs_l, &s_fs_r, &s_fs_hl, &s_fs_hr};
+static volatile float *const fs_pre[4] = {&pfs_l, &pfs_r, &pfs_hl, &pfs_hr};
+static void fs_swap(void) { for (int i = 0; i < 4; i++) { float t = *fs_live[i]; *fs_live[i] = fs_g[i]; fs_g[i] = t; } }
+static void fs_load_hook(int after)
+{
+    if (!after) {
+        if (fs_own) { for (int i = 0; i < 4; i++) *fs_live[i] = fs_g[i]; fs_own = 0; }
+        return;
+    }
+    if (pfs_on > 0.5f) {
+        for (int i = 0; i < 4; i++) { fs_g[i] = *fs_live[i]; *fs_live[i] = *fs_pre[i]; }
+        fs_own = 1;
+        if (pfs_mode < 3.5f) s_fs_mode = (float)sidx(&pfs_mode);
+    }
+    if (ptempo_on > 0.5f) tempo_set(60000u / (uint32_t)(ptempo_bpm + 0.5f), 0);
+}
+__attribute__((noipa)) static void fs_scope_sync(void)     /* every main-loop pass: the scope row changed; edits are mirrored */
+{
+    int own = pfs_on > 0.5f;
+    if (own != fs_own) {
+        if (own) for (int i = 0; i < 4; i++) fs_g[i] = *fs_live[i];             /* (starts from the global jobs) */
+        else for (int i = 0; i < 4; i++) *fs_live[i] = fs_g[i];
+        fs_own = own;
+    }
+    for (int i = 0; i < 4; i++) { if (own) *fs_pre[i] = *fs_live[i]; else fs_g[i] = *fs_live[i]; }
+}
 static int scenes_in_preset(void)                          /* the preset has scenes (saved or being made), or one is in use */
 {
     if (scene_vals || scene_cur) return 1;
@@ -1676,7 +1785,9 @@ __attribute__((noipa)) static void prefs_apply(void)       /* every main-loop pa
                                    || scenes_in_preset() ? scene_cur + 1 : 0),
                          (uint8_t)(sidx(&s_fs_mode) + 1), s_list_hold > 0.5f, fs_tag_rgb(), s_edited_word > 0.5f,
                          (uint8_t)(tiny ? UI_KO_ON | (sidx(&s_ko_menu) != 2 ? UI_KO_ICON : 0) | (sidx(&s_ko_menu) != 1 ? UI_KO_HOLD : 0)
-                                        : 0)};   /* v62: knob only */
+                                        : 0),    /* v62: knob only */
+                         (uint8_t)(tap_beat && (main_ms - tap_last) % tap_beat < (tap_beat > 400u ? 100u : tap_beat / 4u)),   /* the beat */
+                         (uint8_t)preset_scn};
     ui_set_prefs(&p);
     static float t_in = 0, t_rec = 0, t_note = -1;
     if (delay_note != t_note) {                            /* a new Tap note while a tempo is tapped: the delay follows it at once */
@@ -1735,7 +1846,15 @@ __attribute__((noipa)) static void settings_load(void)     /* noipa: tests call 
     for (unsigned k = 0; k < NSKEYS; k++) set_saved[k] = set_seen[k] = *skeys[k].v;
 }
 
+static int settings_save_(void);
 __attribute__((noipa)) static int settings_save(void)      /* only when something differs from flash */
+{
+    if (fs_own) fs_swap();                                 /* (Settings keep the global footswitches, not the preset's) */
+    int e = settings_save_();
+    if (fs_own) fs_swap();
+    return e;
+}
+static int settings_save_(void)
 {
     int diff = 0;
     for (unsigned k = 0; k < NSKEYS; k++) diff |= *skeys[k].v != set_saved[k];
@@ -1894,7 +2013,10 @@ static int ctl_src_scene;
  * it waits for it (a program change then a scene, at once, as MIDI controllers send them). */
 __attribute__((noipa)) static int ctl_scene_go(int c, int dir, int src)   /* noipa: tests call it */
 {
-    if (dir) c = (scene_cur + dir + SCENES) % SCENES;
+    if (dir) {                                             /* (b83: within the scenes in use; from one beyond them: their start / end) */
+        int n = (int)preset_scn < 1 || (int)preset_scn > SCENES ? SCENES : (int)preset_scn;
+        c = scene_cur >= n ? (dir > 0 ? 0 : n - 1) : (scene_cur + dir + n) % n;
+    }
     if (c < 0 || c >= SCENES) return -1;
     if (preset_settle) { scene_pend = c; scene_pend_src = src; return c; }
     if (c != scene_cur) {
@@ -1904,6 +2026,7 @@ __attribute__((noipa)) static int ctl_scene_go(int c, int dir, int src)   /* noi
         x_sync();                                          /* v58: (a copy's type from the scene: its values too) */
         scene_cur = c;
         ctl_src_scene = src;
+        if (s_scn_splash > 0.5f) ui_scene_splash(c + 1);   /* b85 */
     }
     char m[12];
     fmt_u(put(m, "Scene "), (uint32_t)c + 1)[0] = 0;
@@ -2172,14 +2295,14 @@ __attribute__((noinline)) static void command(const char *c)
             for (const char *t = blocks[i].name; *t && n < 11; t++)    /* "OD/FX" -> "od/fx" */
                 lo[n++] = *t >= 'A' && *t <= 'Z' ? (char)(*t + 32) : *t;
             lo[n] = 0;
-            if (word(a, lo)) b = (int)i;
+            if (word(a, lo) || (i == 1 && word(a, "od/fx"))) b = (int)i;   /* the old name still works */
         }
         if (b < 0 && *a >= '1' && *a <= '8' && (a[1] == ' ' || !a[1])) b = *a - '1';
         q = a;
         while (*q && *q != ' ') q++;
         if (*q) q++;
         int on = word(q, "on") ? 1 : word(q, "off") ? 0 : word(q, "toggle") ? -1 : -2;
-        if (b < 0 || on == -2) { o = put(o, "? block gate|od/fx|amp|cab|eq|mod|delay|reverb|1..8 on|off|toggle"); goto done; }
+        if (b < 0 || on == -2) { o = put(o, "? block gate|drv/comp|amp|cab|eq|mod|delay|reverb|1..8 on|off|toggle"); goto done; }
         ctl_block(b, on, SRC_USB);
         o = put(o, "ok block "); o = put(o, blocks[b].name); o = put(o, *blocks[b].on > 0.5f ? " on" : " off");
         goto done;
@@ -2882,6 +3005,7 @@ static int info_line(int i, char *l, char *v)
 static void tempo_set(uint32_t beat, int show)             /* a beat in ms (100..2000): the delay follows (Tap note) */
 {
     tap_beat = beat;
+    if (ptempo_on > 0.5f) { uint32_t bp = 60000u / beat; ptempo_bpm = bp < 40u ? 40.0f : bp > 240u ? 240.0f : (float)bp; }   /* (the preset's own tempo) */
     float t = (float)tap_beat * tap_note[sidx(&delay_note) % 5];
     delay_time = t < 20.0f ? 20.0f : t > 2000.0f ? 2000.0f : (float)(int)(t + 0.5f);
     for (int i = 6; i < 8; i++) {                          /* v58: the delay copies, by their own Tap note */
@@ -2890,7 +3014,20 @@ static void tempo_set(uint32_t beat, int show)             /* a beat in ms (100.
         xk[i][4] = u < 20.0f ? 20.0f : u > 2000.0f ? 2000.0f : (float)(int)(u + 0.5f);
     }
     if (!show) return;
-    ui_tempo(60000u / tap_beat, note_label(sidx(&delay_note) % 5), (uint32_t)delay_time);   /* a big readout, ~2 s */
+    char tx[112], *o = tx;                                 /* a big readout, ~2 s, with a line per delay that is on */
+    for (int i = 0; i < 3; i++) {                          /* the delay, then its copies (instances 14, 15) */
+        int b = i ? DSP_BLOCKS + 5 + i : 6, x = b - DSP_BLOCKS;
+        if (!inst_in(b) || *inst_on(b) < 0.5f) continue;
+        static const char *const ns[5] = {"1/4", "1/8 dot", "1/8", "1/8 trip", "1/16"};
+        const char *ty = dly_label(sidx(b == 6 ? &delay_type : &x_type[x]) % 6);
+        if (o != tx) *o++ = '\n';
+        o = put(put(o, inst_nm[b]), " (");
+        for (; *ty && *ty != ' '; ty++) *o++ = *ty;         /* ("Vintage digital": Vintage) */
+        o = put(put(o, ") = "), ns[sidx(b == 6 ? &delay_note : &xk[x][5]) % 5]);
+        o = put(fmt_u(put(o, ", "), (uint32_t)(b == 6 ? delay_time : xk[x][4])), " ms");
+    }
+    *o = 0;
+    ui_tempo(60000u / tap_beat, tx);
 }
 __attribute__((noipa)) static void tap_tempo(uint32_t now)       /* noipa: tests call it */
 {
@@ -2922,9 +3059,15 @@ static void loop_hold(int a)                               /* a looper footswitc
     int r = loop_do(LOOP_UNDO);
     ui_message(r == 1 ? "Looper: undone" : r == 2 ? "Looper: redone" : r == 3 ? "Looper: dropped" : "Looper: nothing to undo", "");
 }
-__attribute__((noipa)) static void fs_action(int side)     /* noipa: tests call it */
+static void fs_run(int a, int side)
 {
-    int a = fs_job(side);
+    if (a == FS_SUBDIV) {                                  /* the Tap note: the delay follows it at once (the main loop) */
+        static const char *const nn[5] = {"1/4", "1/8 dot", "1/8", "1/8 trip", "1/16"};
+        int n = (sidx(&delay_note) + 1) % 5;
+        delay_note = (float)n;
+        ui_message("Delay: ", nn[n]);
+        return;
+    }
     if (a < 2) { ctl_preset_step(a ? 1 : -1, SRC_PEDAL); return; }
     if (a == 2 + (int)NBLOCKS) { ctl_tap(fs_at ? fs_at : main_ms, SRC_PEDAL); return; }
     if (a == FS_SCENE_PREV || a == FS_SCENE_NEXT) { ctl_scene_go(0, a == FS_SCENE_NEXT ? 1 : -1, SRC_PEDAL); return; }
@@ -2936,6 +3079,10 @@ __attribute__((noipa)) static void fs_action(int side)     /* noipa: tests call 
         return;
     }
     ctl_block(a - 2, -1, SRC_PEDAL);
+}
+__attribute__((noipa)) static void fs_action(int side)     /* noipa: tests call it */
+{
+    fs_run(fs_job(side), side);
 }
 /* ---- the tuner, main loop side (v39). Both footswitches together open it: a footswitch press waits FS_CHORD_MS
  * (or until it is released) for the other before it does its own job. In the tuner the knob sets the reference,
@@ -2966,11 +3113,33 @@ __attribute__((noipa)) static void tuner_set(int on)     /* noipa: tests call it
     tun_req = 0;
     ui_suspend(0);
 }
+static int fs_hw_on[2];                                    /* a press in Stomp mode with a long-press job: waiting for its release */
+static uint32_t fs_hw_at[2];
+static int fs_hold_job(int side)                           /* the side's long-press job, -1: none (Stomp mode only) */
+{
+    int j = sidx(side ? &s_fs_hr : &s_fs_hl) - 1;
+    return sidx(&s_fs_mode) == 2 && j >= 0 ? j : -1;
+}
 static void fs_fire(int side, uint32_t at)
 {
+    if (fs_hold_job(side) >= 0) { fs_hw_on[side] = 1; fs_hw_at[side] = at; return; }   /* (decided on release / at the time) */
     fs_at = at;
     fs_action(side);
     fs_at = 0;
+}
+static void fs_watch(uint32_t held, uint32_t ms)           /* a long press: its job at the time; let go before: the tap job */
+{
+    for (int side = 0; side < 2; side++) {
+        if (!fs_hw_on[side]) continue;
+        int down = held >> side & 1u;
+        if (down && ms - fs_hw_at[side] < fs_press_tab[sidx(&s_fs_pt) & 3]) continue;
+        fs_hw_on[side] = 0;
+        int j = fs_hold_job(side);
+        if (down && j >= 0) { fs_run(j, side); continue; }   /* held: the long-press job (the tap's job is not done) */
+        fs_at = fs_hw_at[side];                            /* (the press's time: Tap tempo stays exact) */
+        fs_action(side);
+        fs_at = 0;
+    }
 }
 /* v46: the EQ and Mod module buttons pressed together switch the footswitches to Looper mode (and back to the mode
  * they were in). As with the footswitches, either one waits FS_CHORD_MS for the other (or until it is let go) before it
@@ -3078,6 +3247,7 @@ __attribute__((noipa)) static void fs_input(int fl, int fr, uint32_t at_l, uint3
     rem_fs = 0;
     if (tun_on) {                                          /* any footswitch leaves the tuner */
         if (fl || fr || rem) { tuner_set(0); fs_swallow = held != 0; }
+        fs_hw_on[0] = fs_hw_on[1] = 0;
         return;
     }
     if (rem >= 2) { fs_pend = -1; fs_both_do(rem == 3 ? &s_both_hold : &s_both_tap); return; }   /* (USB "ui fshold" / "fsboth") */
@@ -3102,6 +3272,7 @@ __attribute__((noipa)) static void fs_input(int fl, int fr, uint32_t at_l, uint3
         fs_pend = -1;
         fs_fire(side, fs_pend_at);
     }
+    fs_watch(held, ms);
 }
 __attribute__((noipa)) static int fs_lit(int side, int blinking)   /* the footswitch's light (noipa: tests) */
 {
@@ -3430,6 +3601,7 @@ int main(void)
             ui_set_drums(&ud);
         }
         theme_apply();                                     /* (Settings or USB may have changed it) */
+        fs_scope_sync();
         prefs_apply();
         perf_apply();
         eq_presets_poll();                                 /* an EQ Preset row moved: apply it; else name the values */
@@ -3473,6 +3645,26 @@ int main(void)
             info_dsp = (int)((uint64_t)s.dsp_cycles * 1000u / period);
             if (info_dsp > info_dsp_max) info_dsp_max = info_dsp;
             info_in_db10 = db10(s.peak[0]);
+            {                                              /* b85: the output meter: the chain's average before the master knob, 0 dB = -18 dBFS; a clip light on peaks */
+                static float m_avg; static int m_clip;
+                float pk = dsp_peak_take();
+                m_avg += (dsp_msq_take() - m_avg) * 0.5f;           /* (~0.2 s) */
+                int t = db10(m_avg > 0.0f ? (uint32_t)(m_avg * 2147483648.0f) : 0u) / 2;   /* (10 log10 of the mean square) */
+                int d = t <= -480 ? -30 : (t + (t < 0 ? -5 : 5)) / 10 + 18;
+                m_clip = pk >= 0.98f ? 10 : m_clip > 0 ? m_clip - 1 : 0;
+                d = d < -30 ? -30 : d > 12 ? 12 : d;
+                s_meter_db = (float)(d + (m_clip ? 1000 : 0));      /* (>= 500: the clip light) */
+                ui_meter(d, m_clip != 0, s_home_meter > 0.5f);
+            }
+            {                                              /* b86: the Delay tiles show their subdivision while the delay follows the tapped tempo */
+                static const char *const tn[5] = {"1/4", "1/8d", "1/8", "1/8t", "1/16"};
+                for (int i = 0; i < 3; i++) {
+                    int b = i ? DSP_BLOCKS + 5 + i : 6, x = b - DSP_BLOCKS;
+                    int n = sidx(b == 6 ? &delay_note : &xk[x][5]) % 5;
+                    float dt = b == 6 ? delay_time : xk[x][4], want = (float)tap_beat * tap_note[n];
+                    ui_tile_note(b, tap_beat && dt > want - 1.5f && dt < want + 1.5f ? tn[n] : "");
+                }
+            }
             info_ovl = s.overloads; info_err = s.errors[0] + s.errors[1];
         }
         if (ms - last_rate >= 1000) {                              /* frames and time sampled together */
@@ -3549,7 +3741,8 @@ int main(void)
             static const uint8_t tbase[5] = {0, 20, 30, 50, 70};
             for (unsigned i = 0; i < NKEYS; i++) {
                 int g = keys[i].od, grp = g >= 70 ? 4 : g >= 50 ? 3 : g >= 30 ? 2 : g >= 20 ? 1 : 0;
-                if (g >= 100) { if (!inst_in(DSP_BLOCKS + g - 100)) continue; }   /* v58: a copy out of the chain */
+                if (g >= 90 && g < 100) { if (g - 72 != odt) continue; }          /* b78: the new drive types (18..22) */
+                else if (g >= 100) { if (!inst_in(DSP_BLOCKS + g - 100)) continue; }   /* v58: a copy out of the chain */
                 else if (g && g - tbase[grp] != tsel[grp]) continue;     /* other types' knobs */
                 *o++ = ' '; o = put(o, keys[i].key); *o++ = '=';
                 o = fmt_fix(o, (int32_t)(*keys[i].v * 1000.0f), 3);

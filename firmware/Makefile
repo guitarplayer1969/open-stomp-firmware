@@ -73,10 +73,10 @@ $(OUT)/dsp/looper.o: dsp/looper.c dsp/looper.h
 	$(CC) $(CFLAGS) -c $< -o $@
 $(OUT)/dsp/drums.o: dsp/drums.c dsp/drums.h
 	@mkdir -p $(OUT)/dsp
-	$(CC) $(CFLAGS) -O3 -c $< -o $@
+	$(CC) $(CFLAGS) -c $< -o $@
 $(OUT)/dsp/tuner.o: dsp/tuner.cpp dsp/tuner.h
 	@mkdir -p $(OUT)/dsp
-	$(CXX) $(CXXFLAGS) -c $< -o $@
+	$(CXX) $(CXXFLAGS) -Os -c $< -o $@
 $(OUT)/dsp/dcblock.o: $(TP)/DaisySP/Source/Utility/dcblock.cpp
 	@mkdir -p $(OUT)/dsp
 	$(CXX) $(DSPFLAGS) -std=c++17 -fno-exceptions -fno-rtti -c $< -o $@

@@ -30,7 +30,7 @@ const float tw_im[32] = {0.0f, -0.0980171403f, -0.195090322f, -0.290284677f, -0.
 float Hr[BINS][PMAX], Hi[BINS][PMAX];    /* IR partitions' spectra (x 1/64) */
 float Xr[BINS][PMAX], Xi[BINS][PMAX];    /* input spectra, ring over the partition index */
 float frame[N];                          /* previous block | current block */
-int parts, head, fill, loaded;           /* fill: ring entries written since the last reset */
+int parts, head, fill, loaded, plim = PMAX;           /* fill: ring entries written since the last reset */
 uint32_t length, skip;                   /* skip: leading silence dropped at load */
 
 inline unsigned rev6(unsigned i)
@@ -121,6 +121,7 @@ extern "C" void ir_reset(void)
     fill = 0;
 }
 
+extern "C" void ir_limit(int samples) { plim = samples < IR_BLOCK ? 1 : samples >= IR_MAX ? PMAX : samples / IR_BLOCK; }
 extern "C" void ir_unload(void) { loaded = 0; }
 extern "C" int ir_loaded(void) { return loaded; }
 extern "C" uint32_t ir_length(void) { return loaded ? length : 0; }
@@ -142,7 +143,7 @@ extern "C" void ir_process(const float *in, float *out, int n)
 
         /* Y_j = sum over k < used of H_j[k] * X_j[head - k]: X runs backwards from head, then wraps to the
          * end of the ring */
-        const int used = parts < fill ? parts : fill;
+        const int used = (parts < plim ? parts : plim) < fill ? (parts < plim ? parts : plim) : fill;
         const int n1 = used < head + 1 ? used : head + 1, n2 = used - n1;
         float yr[BINS], yi[BINS];
         for (int j = 0; j < BINS; j++) {

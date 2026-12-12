@@ -7,7 +7,7 @@
 #pragma once
 #include <stdint.h>
 
-enum ui_fmt { UI_TENTH, UI_PCT, UI_DB, UI_MS, UI_LIST, UI_HZ, UI_ONOFF, UI_ACTION, UI_Q, UI_LCUT, UI_HCUT, UI_CENT };
+enum ui_fmt { UI_TENTH, UI_PCT, UI_DB, UI_MS, UI_LIST, UI_HZ, UI_ONOFF, UI_ACTION, UI_Q, UI_LCUT, UI_HCUT, UI_CENT, UI_SECS, UI_METER };
 /* 0..1 as 0.0-10.0 | % | dB | ms | label(i) | Hz | On/Off | a button | a filter Q | Hz, "Off" at min | Hz, "Off" at max |
  * cents */
 /* UI_ONOFF: a switch (0 / 1): a press flips it, no edit mode */
@@ -149,6 +149,8 @@ struct ui_prefs {
     uint16_t fs_tag_bg;       /* v57: the mode tag on a rounded box of the footswitch lights' colour (0: plain, as before) */
     uint8_t edited_word;      /* v60g: 0 an accent "*" after the preset's name, 1 the word "Edited" / "edited" (as before) */
     uint8_t knob_only;        /* v62 (the Tiny Stomp: no HOME / SYS / SAVE): UI_KO_* bits (0: the buttons, as before) */
+    uint8_t beat;             /* 1 for the first ~100 ms of each beat of the tapped tempo: a Tap footswitch's dot lights */
+    uint8_t scn_n;            /* b84: the scenes in use, 1..4 (0: all four): next / previous scene wraps within them */
 };
 #define UI_KO_ON    1         /* holding the knob is Back (Name page: Store / Delete letter / Back); hints say so */
 #define UI_KO_ICON  2         /* Home: the menu icon (left of the gear) */
@@ -181,6 +183,11 @@ void ui_set_drums(const struct ui_drums *d);
 #define UI_FS_LOOP_B(nb)      (UI_FS_LOOP_A(nb) + 1)            /* looper stop / play */
 #define UI_SAVE_SCENE_FULL    (-30)    /* P->save: the scenes hold more changed values than a preset can store */
 void ui_set_prefs(const struct ui_prefs *p);
+/* b85: the output meter across the top of Home: the average level in dB (0 = the nominal level), a clip light, and whether it is shown */
+void ui_meter(int db, int clip, int on);
+void ui_tile_note(int b, const char *s);   /* b86: a short extra for block b's Home tile (the Delay's synced subdivision); "" = none */
+/* b85: a scene change, big in the middle for about a second */
+void ui_scene_splash(int scene);
 /* the preset footswitch dir (-1 / +1) goes to, following the prefs (wrap), or -1 */
 int ui_step_preset(int dir);
 /* Chain order: pos[b] = position (0..n-1) of block b, kept a permutation by the app. Home draws the chain in
@@ -215,7 +222,7 @@ void ui_save_button(void);
 int ui_footswitch(int dir);
 /* A short message in the hint line (a then b), e.g. the preset a footswitch just loaded. */
 void ui_message(const char *a, const char *b);
-void ui_tempo(unsigned bpm, const char *note, unsigned ms);   /* tap tempo: a big BPM readout over the screen for ~2 s */
+void ui_tempo(unsigned bpm, const char *lines);   /* tap tempo: a big BPM readout over the screen for ~2 s, with a line (up to 3, "\n" apart) per delay that is on */
 void ui_note(const char *a, const char *b, int scene);   /* as ui_message, but not over Home (it shows the preset / scene) */
 /* Output level (0..100 %), shown as text in the Home header. */
 void ui_level(int percent);

@@ -155,6 +155,18 @@ constexpr int DUCK_HOLD = 2;                               /* 64 samples: more t
 float wet[DSP_MAX_BLOCK], dry[DSP_MAX_BLOCK], od_buf[DSP_MAX_BLOCK];
 float up_buf[OS * DSP_MAX_BLOCK];
 
+/* b78: a block's output level in dB, glided; at 0 dB (the default) it does nothing */
+struct Lvl {
+    float g = 1.0f;
+    void run(float *b, int n, float db, float k, float inv)
+    {
+        float t = osm::pow10(db * 0.05f);
+        if (t == 1.0f && g > 0.9999f && g < 1.0001f) { g = 1.0f; return; }
+        float g1 = g + (t - g) * k;
+        for (int i = 0; i < n; i++) b[i] *= g + (g1 - g) * (float)(i + 1) * inv;
+        g = g1;
+    }
+};
 /* v58: the extra instances (DSP_NX: 2 OD/FX, 2 EQ, 2 Mod, 2 Delay, 1 Reverb), in the tuner's cached SDRAM (DTCM and
  * OCRAM are full; .tuner is NOLOAD: built in dsp_init by placement new); their delay lines (2 x 1 MB) in .looper,
  * taken from the looper (main.c LOOP_CAP) */
@@ -164,6 +176,7 @@ struct XMem {
     fxt::Mod mod[2];
     fxt::Delay dly[2];
     fxt::Rev rev[1];
+    Lvl lvl[DSP_NX];
     float mod_mem[2][fxt::Mod::LEN];
     float rev_mem[fxt::ARENA];
 };
@@ -177,6 +190,9 @@ struct Clr { int inst; float *mem; uint32_t len, pos; bool dirty; };
 Clr clr[5];
 
 inline float glide(float cur, float target, float k) { return cur + (target - cur) * k; }
+Lvl lv_mod, lv_dly, lv_rev, lv_out;
+volatile float s_peak = 0.0f;
+volatile float s_sumsq = 0.0f, s_nn = 0.0f;            /* b85: the average (the meter): sum of squares and count since the last take */
 inline float clampf(float v, float lo, float hi) { return v < lo ? lo : v > hi ? hi : v; }
 inline float onoff(float v) { return v > 0.5f ? 1.0f : 0.0f; }
 
@@ -408,6 +424,7 @@ void st_cab(const Ctx &c)
     float cl0 = s_cab_level, cl1 = glide(cl0, osm::pow10(clampf(p->cab_level_db, -24.0f, 12.0f) * 0.05f), c.k_ctl);
     if ((co0 > 1e-4f || co1 > 1e-4f) && n % IR_BLOCK == 0) {   /* the cab needs whole 32-sample blocks */
         if (co0 <= 1e-4f) { ir_reset(); cab_cut.init(fs_); }   /* coming on: no stale history */
+        ir_limit(p->cab_len >= 32.0f ? (int)p->cab_len : IR_MAX);   /* (a zero-filled caller: all of it) */
         ir_process(pre, ampbuf, n);
         /* the cuts: the Parametric EQ with every other band flat (skipped) */
         float hc = p->cab_hcut > 0.0f ? p->cab_hcut : 20000.0f;
@@ -432,6 +449,7 @@ void st_mod(const Ctx &c)
 {
     const dsp_params *p = c.p;
     modfx.process(pre, c.n, p->mod_on > 0.5f, (int)(p->mod_type + 0.5f), p->mod_k, c.k_ctl);
+    lv_mod.run(pre, c.n, p->mod_lvl, c.k_ctl, c.inv);
 }
 
 /* delay: off stops feeding it, so the echoes ring out; time glides */
@@ -439,6 +457,7 @@ void st_delay(const Ctx &c)
 {
     const dsp_params *p = c.p;
     dly.process(pre, c.n, p->delay_on > 0.5f, (int)(p->delay_type + 0.5f), p->delay_ms, p->delay_k, c.k_ctl);
+    lv_dly.run(pre, c.n, p->delay_lvl, c.k_ctl, c.inv);
 }
 
 void st_rev(const Ctx &c)
@@ -448,6 +467,7 @@ void st_rev(const Ctx &c)
         float rk[fxt::REV_K] = {p->rev_k[0], p->rev_k[1], p->rev_k[2], p->rev_k[3], p->rev_kx[0], p->rev_kx[1], p->rev_kx[2], p->rev_kx[3], p->rev_kx[4]};
         rev.process(pre, c.n, p->rev_on > 0.5f, (int)(p->rev_type + 0.5f), rk, c.k_ctl);
     }
+    lv_rev.run(pre, c.n, p->rev_lvl, c.k_ctl, c.inv);
 }
 
 void (*const stage[DSP_BLOCKS])(const Ctx &) = {st_gate, st_drive, st_amp, st_cab, st_eq, st_mod, st_delay, st_rev};
@@ -464,10 +484,10 @@ void run_inst(int inst, const Ctx &c)
     switch (DSP_XKIND(i)) {
     case 1: drive_run(X->drv[i], x.on, x.k[0], x.k[1], x.k[2], x.type, x.k, c); break;
     case 4: X->eq[i - 2].process(pre, c.n, on, tidx(x.type, EQ_TYPES), x.k, c.k_ctl); break;
-    case 5: X->mod[i - 4].process(pre, c.n, on, tidx(x.type, fxt::MOD_TYPES), x.k, c.k_ctl); break;
-    case 6: X->dly[i - 6].process(pre, c.n, on, tidx(x.type, fxt::DLY_TYPES), x.k[4], x.k, c.k_ctl); break;
+    case 5: X->mod[i - 4].process(pre, c.n, on, tidx(x.type, fxt::MOD_TYPES), x.k, c.k_ctl); X->lvl[i].run(pre, c.n, x.k[15], c.k_ctl, c.inv); break;
+    case 6: X->dly[i - 6].process(pre, c.n, on, tidx(x.type, fxt::DLY_TYPES), x.k[4], x.k, c.k_ctl); X->lvl[i].run(pre, c.n, x.k[15], c.k_ctl, c.inv); break;
     case 8: wah.run(pre, c.n, x, c.k_ctl, c.inv); break;   /* v60e */
-    default: X->rev[0].process(pre, c.n, on, tidx(x.type, fxt::REV_TYPES), x.k, c.k_ctl); break;
+    default: X->rev[0].process(pre, c.n, on, tidx(x.type, fxt::REV_TYPES), x.k, c.k_ctl); X->lvl[i].run(pre, c.n, x.k[15], c.k_ctl, c.inv); break;
     }
 }
 fxt::Delay *dly_of(int inst) { return inst == 6 ? &dly : &X->dly[inst - DSP_X0 - 6]; }
@@ -551,6 +571,9 @@ extern "C" uint32_t dsp_prof(uint32_t *each, int reset)
     return t;
 }
 static void dsp_process_(const float *in, float *out, int n, const struct dsp_params *p);
+extern "C" float dsp_peak_take(void) { float v = s_peak; s_peak = 0.0f; return v; }
+extern "C" float dsp_msq_take(void) { float n = s_nn, v = n > 0.0f ? s_sumsq / n : 0.0f; s_sumsq = 0.0f; s_nn = 0.0f; return v; }   /* the mean square since the last take */
+
 extern "C" void dsp_process(const float *in, float *out, int n, const struct dsp_params *p)
 {
     uint32_t t0 = cyc_now();
@@ -628,6 +651,11 @@ static void dsp_process_(const float *in, float *out, int n, const struct dsp_pa
     for (int k = 0; k < chain_len; k++)                    /* (v59d: waiting: bypassed) */
         if (!waiting(chain[k])) { uint32_t t = cyc_now(); run_inst(chain[k], c); prof_cur[chain[k]] += cyc_now() - t; }
     clear_absent();
+    lv_out.run(pre, n, p->lvl_db, c.k_ctl, c.inv);          /* b78: preset + scene level, then the peak (the meter) */
+    float pk = s_peak;
+    float sq = 0.0f;
+    for (int i = 0; i < n; i++) { float a = pre[i] < 0 ? -pre[i] : pre[i]; if (a > pk) pk = a; sq += a * a; }
+    s_peak = pk; s_sumsq += sq; s_nn += (float)n;
 
     if (p->tap) {                                          /* before the level, with the output's duck */
         for (int i = 0; i < n; i++) p->tap[i] = pre[i] * (o0 + (o1 - o0) * (float)(i + 1) * c.inv);

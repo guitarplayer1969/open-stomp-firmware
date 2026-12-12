@@ -39,7 +39,8 @@ static int cc_tok(int t)                                   /* a target a CC may 
     while (k[n]) n++;
     if (n > PRESET_KEY - 2) return 0;                      /* ("@" + the name must fit a stored key) */
     if (t < (int)NKEYS)                                    /* not the chain order, nor a model / IR (a load each) */
-        return !cc_prefix(k, "pos_") && keys[t].v != &amp_model && keys[t].v != &cab_ir;
+        return !cc_prefix(k, "pos_") && keys[t].v != &amp_model && keys[t].v != &cab_ir && keys[t].v != &cab_len
+               && !cc_prefix(k, "pfs_") && !cc_prefix(k, "ptempo_");
     if (t < (int)(NKEYS + NSKEYS))
         return cc_prefix(k, "geq") || keyeq(k, "dr_pat") || keyeq(k, "dr_bpm") || keyeq(k, "dr_level") ||
                keyeq(k, "dr_tap") || keyeq(k, "loop_level");

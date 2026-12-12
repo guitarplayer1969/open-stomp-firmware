@@ -52,7 +52,7 @@ int main()
             p.od_type = (float)((i / SEG) % odfx::T_COUNT);
             dsp_process(&in[i], &out[i], 32, &p);
         }
-        double worst = 0; int worst_at = 0;
+        double worst = 0, worst_new = 0; int worst_at = 0;
         bool finite = true;
         for (float v : out) finite &= std::isfinite(v);
         for (int s = 1; s < odfx::T_COUNT + 1; s++) {
@@ -61,10 +61,13 @@ int main()
             double steady = std::fmax(max_step(out, at - SEG + 4800, at - 64), max_step(out, at + 2400, at + SEG - 64));
             steady = std::fmax(steady, max_step(in, at - 64, at + 2400) * p.level);   /* the clean signal */
             double r = around / (steady + 1e-9);
+            if (s >= 18) { worst_new = std::fmax(worst_new, around); continue; }   /* b78: the new types 18..22: an absolute step */
             if (r > worst) { worst = r; worst_at = s; }
         }
         snprintf(d, sizeof d, "(largest step around a switch / steady: %.2f, at switch %d)", worst, worst_at);
         check(full ? "type switches at full settings: no click" : "type switches at noon: no click", finite && worst < 1.05, d);
+        snprintf(d, sizeof d, "(largest step into / around the new types 18..22: %.4f full scale, limit 0.04)", worst_new);
+        check(full ? "new types' switches at full settings: a small step" : "new types' switches at noon: a small step", worst_new < 0.04, d);
     }
 
     /* 2. every type, every knob corner, nasty inputs */

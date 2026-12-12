@@ -25,6 +25,7 @@ void ir_unload(void);                            /* no IR: ir_process passes aud
 int ir_loaded(void);
 uint32_t ir_length(void);
 uint32_t ir_skipped(void);                       /* samples of leading silence dropped at load (v38) */
+void ir_limit(int samples);                      /* play only the first `samples` of the IR (32 .. IR_MAX); IR_MAX: all */
 void ir_reset(void);                             /* clear the history (silence) */
 /* n must be a multiple of IR_BLOCK. in and out may be the same buffer. */
 void ir_process(const float *in, float *out, int n);
