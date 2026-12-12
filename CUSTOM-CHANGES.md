@@ -3,7 +3,7 @@
 This branch (`custom-drives-cloud-delays`) is Michael Hallerbach's work on top of Frank's Open Stomp firmware 1.0.1. It is
 built and tested on the desktop and in the ARM emulator suites; **it has not been heard on a real pedal yet** — the new
 effects are a first pass tuned by measurement. All new DSP is written from scratch (nothing copied from SORAN or Strymon).
-No existing effect was removed, and existing presets sound the same unless noted below. Latest build: **93**.
+No existing effect was removed, and existing presets sound the same unless noted below. Latest build: **94**.
 
 Frank, thank you for the project. Everything here is a starting point: take what is useful, change what isn't.
 
@@ -60,6 +60,8 @@ on the Preset page. The Preset page opens with an **Output Level** meter.
 
 **Preset tempo row (build 93):** the song BPM is now a plain editable row, "Tempo" (`UI_BPM`: "Not set", then 40..240 BPM), on the Preset page right under Preset Level; the build 92 UI_LIST row in Settings > Footswitches is gone ("Preset: Tempo", This Preset / Global, stays there). The key is still `ptempo_bpm`, so build 92 presets load unchanged.
 
+**Shimmer Freeze hold (build 94):** the frozen Shimmer loop gain is now `0.998 - 0.013 * Amount` (was a flat 0.93), so it holds about 28 s: on the host (fx_check section 10, 34 s runs) it is within -8..+3 dB of the freeze level at 28 s at Amount 0.2, 0.6 and 1.0 with Tone full, bounded, and about 35 dB or more down 2 s after the release (the gain returns to the normal Decay, always below 1, so it fades and never self-oscillates). Hall, Plate, Cloud, Room and Spring unchanged.
+
 **Reverb Freeze (build 93):** `dsp_params.rev_freeze` (last field, not a key, never stored in a preset or scene) goes to `Rev::process(..., frz)`. While set, the send closes (no new input) and each tank type pushes its own feedback toward unity: Room fb 0.997, Hall t60 600 s, Plate dec 0.9995 (Shimmer 0.93), Spring g 0.995, with the damping opened so it does not darken. The existing smoothing fades it in and out. Two drivers, both momentary: a footswitch job `FS_FREEZE` ("Reverb: freeze (hold)": on while that side's held bit is set, cleared in `fs_input`, like the Looper's `fs_lhold`; usable as a Stomp job or a Long press job) and the extra MIDI CC target `freeze` (`cc_xt[]`, switch kind, 64 or more on). Host measurements (fx_check section 10): Hall and Plate hold level, Cloud holds, Shimmer -37 dB / 12 s, Room -15 dB / 12 s, Spring dies after about 6 s; none blows up, and engaging does not click. Not heard on a pedal.
 
 **Preset tempo (build 92):** `ptempo_on` now defaults to 1 (This Preset) and `ptempo_bpm` is 39..240, where 39 means "not set" (the tempo then carries over, as before). A new Settings row "Preset: BPM" (Footswitches group, after "Preset: Tempo") edits it; loading a preset with a BPM set sets the tap tempo, the delays and (with Tempo follows tap) the drums, so the tap splash shows it before any tap. Both keys are stored with the preset.
@@ -98,7 +100,7 @@ reads the parameter list from the pedal needs nothing; anything with a hard-code
    keys and **Scenes Used** are *not* scene-able values (they are per preset); everything else follows the existing scene rules.
 7. **MIDI CC assignments:** every new key can be a CC target, except `cab_len`, `pfs_*` and `ptempo_*`.
 8. **Settings** (global, stored with the settings, not the preset): `home_meter`, `scene_splash`, `fs_press_time`, `fs_pre_lo`, `fs_pre_hi`.
-9. **Firmware version / build** is in the `ok version … build …` reply and under Settings › Info › Firmware, as before; builds on this branch go up to 93 (the build number is bumped for every delivered build).
+9. **Firmware version / build** is in the `ok version … build …` reply and under Settings › Info › Firmware, as before; builds on this branch go up to 94 (the build number is bumped for every delivered build).
 10. **Labels (build 88):** the labels on the pedal were spelled out and capitalised to match the browser (Modulation, Low Cut, High Cut, Low End, Pre-Delay, Distortion, Gain Boost, High-Pass Filter, Low-Pass Filter, Mid Frequency, Wow and Flutter, Tap Note; Settings: Preset Level, Scenes Used, Scene 1..4 Level, Output Meter, Scene Splash, Long Press Time, Preset Starts In, Switches For, Presets: First / Last). The block name "Mod" and "DRV/COMP" stay short, because the tiles are tight. A slider row moves its bar right when the name is long.
 
 ## The browser simulator ("Try it" page) — what to do on Frank's side

@@ -378,6 +378,39 @@ int main()
             snprintf(t, sizeof t, "Freeze %s: engaging does not click", sp->name); check(worst < -30, t, worst);
         }
     }
+    {                                                         /* b94: Shimmer Freeze, 34 s, levels re the freeze, with the Amount / Tone variants: holds for ~28 s, bounded, fades on release */
+        const Spec *sp = nullptr; for (const Spec &s2 : specs) if (s2.kind == REV && s2.type == 4) sp = &s2;
+        float amt[3] = {0.6f, 1.0f, 0.2f};
+        for (int v = 0; v < 3; v++) {
+            float kk[8]; for (int i = 0; i < 8; i++) kk[i] = sp->mid[i]; kk[1] = amt[v]; if (v == 1) kk[2] = 1.0f;
+            init_all();
+            int nb = (int)(34.0 * FS / 32.0), tf = (int)(1.5 * FS / 32.0);
+            double acc[8] = {0}; int cnt[8] = {0}; double peak = 0, rel = 0; int rc = 0;
+            for (int b = 0; b < nb; b++) {
+                float x[32];
+                for (int i = 0; i < 32; i++) { int n = b * 32 + i; x[i] = n < 14400 ? 0.3f * (float)std::sin(2.0 * M_PI * 196.0 * n / FS) * (0.6f + 0.4f * (float)std::sin(2.0 * M_PI * 3.1 * n / FS)) : 0.0f; }
+                float in[32]; for (int i = 0; i < 32; i++) in[i] = x[i];
+                bool frz = b >= tf && b < nb - (int)(2.0 * FS / 32.0);
+                rev.process(x, 32, true, 4, kk, KC, frz);
+                double dt = (double)(b - tf) * 32.0 / FS;
+                for (int i = 0; i < 32; i++) {
+                    float w = x[i] - in[i]; double a2 = std::fabs(w); if (a2 > peak) peak = a2;
+                    int wi = b >= tf - 16 && b < tf ? 0 : dt >= 1.8 && dt < 2.2 ? 1 : dt >= 5.8 && dt < 6.2 ? 2 : dt >= 11.8 && dt < 12.2 ? 3 : dt >= 19.8 && dt < 20.2 ? 4 : dt >= 27.8 && dt < 28.2 ? 5 : dt >= 30.8 && dt < 31.2 ? 6 : -1;
+                    if (wi >= 0) { acc[wi] += w * w; cnt[wi]++; }
+                    if (b >= nb - 40) { rel += w * w; rc++; }
+                }
+            }
+            double r0 = std::sqrt(acc[0] / cnt[0]);
+            printf("  shimmer amt %.1f%s: re freeze  2s %+.1f  6s %+.1f  12s %+.1f  20s %+.1f  28s %+.1f  31s %+.1f dB;  peak %.2f; 2 s after release %.1f dB\n", amt[v], v == 1 ? " tone 1" : "",
+                   20 * std::log10(std::sqrt(acc[1] / cnt[1]) / r0), 20 * std::log10(std::sqrt(acc[2] / cnt[2]) / r0), 20 * std::log10(std::sqrt(acc[3] / cnt[3]) / r0),
+                   20 * std::log10(std::sqrt(acc[4] / cnt[4]) / r0), 20 * std::log10(std::sqrt(acc[5] / cnt[5]) / r0), 20 * std::log10(std::sqrt(acc[6] / cnt[6]) / r0), peak,
+                   20 * std::log10(std::sqrt(rel / rc) / r0));
+            double l28 = 20 * std::log10(std::sqrt(acc[5] / cnt[5]) / r0), l20 = 20 * std::log10(std::sqrt(acc[4] / cnt[4]) / r0), lr = 20 * std::log10(std::sqrt(rel / rc) / r0);
+            char t[110];
+            snprintf(t, sizeof t, "Freeze Shimmer (Amount %.1f%s): still within -10..+6 dB of the freeze at 28 s", amt[v], v == 1 ? ", Tone 1" : ""); check(l28 > -10 && l28 < 6 && l20 > -8 && l20 < 6, t, l28);
+            snprintf(t, sizeof t, "Freeze Shimmer (Amount %.1f%s): bounded, and gone 2 s after the release", amt[v], v == 1 ? ", Tone 1" : ""); check(peak < 1.5 && lr < -30, t, lr);
+        }
+    }
     printf(fails ? "%d FAILED\n" : "all passed\n", fails);
     return fails ? 1 : 0;
 }

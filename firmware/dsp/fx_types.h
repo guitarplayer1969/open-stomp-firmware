@@ -614,7 +614,7 @@ struct Plate {                                              /* Dattorro's plate;
     }
     void run(const float *in, float *out, int n, const float *k, float kc)  /* plate: decay, pre, tone; shimmer: decay, amount, tone */
     {
-        float tdec = fz ? (shimmer ? 0.93f : 0.9995f) : shimmer ? 0.3f + 0.55f * clampf(k[0], 0.0f, 1.0f) : 0.3f + 0.67f * clampf(k[0], 0.0f, 1.0f);
+        float tdec = fz ? (shimmer ? 0.998f - 0.013f * clampf(k[1], 0.0f, 1.0f) : 0.9995f) : shimmer ? 0.3f + 0.55f * clampf(k[0], 0.0f, 1.0f) : 0.3f + 0.67f * clampf(k[0], 0.0f, 1.0f);
         float tone = clampf(k[2], 0.0f, 1.0f), shim = shimmer ? 0.55f * clampf(k[1], 0.0f, 1.0f) : 0.0f;
         dec += (tdec - dec) * kc;
         damp += ((fz ? 0.0005f : (1.0f - tone) * 0.7f + 0.0005f) - damp) * kc;
