@@ -66,7 +66,7 @@ code memory; tuner and drums code are built for size.
 
 ## What the Open Stomp Manager / open-stomp-lib (the browser tool) will need
 
-I have not seen the Manager's code, so this is the list of everything on the pedal side that it might mirror. Anything that
+We have not seen the Manager's code, so this is the list of everything on the pedal side that it might mirror. Anything that
 reads the parameter list from the pedal needs nothing; anything with a hard-coded table needs the items below.
 
 1. **Parameter keys.** Every parameter is a named key (the same names the USB commands and the stored presets use). The new keys, with their
@@ -86,7 +86,7 @@ reads the parameter list from the pedal needs nothing; anything with a hard-code
 ## The browser simulator ("Try it" page) — what to do on Frank's side
 
 `firmware/sim` builds the firmware itself (main.c, the UI, presets, the DSP code) for WebAssembly, so the new effects, pages,
-the Home layout and the meter come along when it is rebuilt; no separate port is needed. I could **not** run Emscripten here, so
+the Home layout and the meter come along when it is rebuilt; no separate port is needed. We could **not** run Emscripten when preparing this, so
 the simulator has not been rebuilt or looked at with these changes. To pick them up:
 
 1. Rebuild `pedal.js` / `pedal.wasm` with `sim/build.sh` (see `firmware/sim/README.md`).
@@ -100,7 +100,7 @@ the simulator has not been rebuilt or looked at with these changes. To pick them
 
 **Stereo**, built so mono stays the default: a Mono/Stereo choice per Mod, Delay and Reverb block, a Spread control, an optional Delay
 left/right time ratio, and a stereo reverb that takes both sides of a stereo delay. After that, parallel paths with a Balance/Pan control.
-These need more code space (now available) and new keys — I will list them here when they exist.
+These need more code space (now available) and new keys — they will be listed here when they exist.
 
 ## Full list of new keys, with spelled-out names
 
