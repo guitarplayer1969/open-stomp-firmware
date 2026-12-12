@@ -407,6 +407,8 @@ static volatile float s_loop_page = 1, s_dr_page = 1, s_loop_on = 0, s_dr_run = 
 static volatile float s_loop_keep = 0;
 /* v55: assignable MIDI CCs (ccmap.h): the "volume" target (x the master knob, for the chain; 1 at power-on) */
 static volatile float cc_vol = 1.0f;
+static float cc_freeze;                                     /* b93: Reverb Freeze by a MIDI CC (>= 64 on); never stored */
+static int fs_fz = -1;                                      /* b93: Reverb Freeze by a footswitch: the side held (or -1) */
 static volatile float exp_vol = 1.0f;                       /* v60: the expression pedal (expr.h): x the level */
 #define SDRAM_CC __attribute__((section(".tuner.cc"), aligned(4)))   /* the CC map's tables: not zeroed (ccmap.h) */
 #define CC_G 32                                             /* entries: the global map, a preset's */
@@ -515,7 +517,7 @@ static void proc(const float *in, float *out_l, float *out_r, int n)
                                rev_on, 0, 0, 0, {0}, rec_tap, od_type, {0, 0, 0, 0},
                                0, {0}, 0, {0}, 0, {0}, 0, {0}, 0, {0},     /* (EQ, global EQ, mod / delay / reverb: below) */
                                cab_lcut, cab_hcut, 0, {0}, {{0, 0, {0}}}, 0, {0, 0, 0, 0, 0}, (float)(((const uint16_t[5]){384, 512, 1024, 2048, 4096})[ovl_t(cab_len, 5)]),
-                               0, 0, 0, 0, {0, 0}};
+                               0, 0, 0, 0, {0, 0}, 0.0f};
         if (preset_cut) { p.cut = 1; preset_cut = 0; }     /* v59e: the first block after a preset change */
         for (int k = 0; k < DSP_BLOCKS; k++) p.order[k] = (int8_t)k;
         int cn = chain_len;                                /* v58: the chain as a list (fixed: the eight) */
@@ -540,6 +542,7 @@ static void proc(const float *in, float *out_l, float *out_r, int n)
         for (int k = 0; k < 5; k++) p.mod_k[k] = mod_kv[mt][k];
         for (int k = 0; k < 4; k++) { p.delay_k[k] = dly_kv[dt][k]; p.rev_k[k] = rev_kv[rt][k]; }
         p.delay_kx[0] = dly_kv[dt][4];
+        p.rev_freeze = cc_freeze > 0.5f || fs_fz >= 0 ? 1.0f : 0.0f;                         /* b93: Reverb Freeze (a footswitch, a CC; never stored) */
         for (int k = 0; k < 5; k++) p.rev_kx[k] = rev_kv[rt][4 + k];
         dsp_process(in, out_l, n, &p);
         if (x0 > 0.0f || x1 > 0.0f)                        /* crossfading with the tuner's output */
@@ -1228,13 +1231,6 @@ LABELS(lab_lcd_whole, "Faster", "Whole frames")
 LABELS(lab_loop_keep, "On its page only", "Until switched off")   /* v52b */
 LABELS(lab_dr_via, "Start / stop drums", "Their blocks only")   /* v51 (the other: as v50, no wait) */
 static const char *lab_dr_pat(int i) { return drums_name(i); }
-static const char *lab_pbpm(int i)                         /* b91: the preset's own tempo: "100 BPM", or "Not set" */
-{
-    static char t[12];
-    if (i < 40) { put(t, "Not set"); return t; }
-    put(fmt_u(t, (uint32_t)i), " BPM");
-    return t;
-}
 static const char *lab_bpm(int i)                          /* "120 BPM" */
 {
     static char t[2][12];
@@ -1278,7 +1274,8 @@ static const uint8_t low_bat_tab[] = {0, 5, 10, 20};
 #define FS_LOOP_A     (FS_SCENE_1 + SCENES)                 /* v45: looper record / play / overdub (hold: undo / redo) */
 #define FS_LOOP_B     (FS_LOOP_A + 1)                      /* looper stop / play (hold: clear) */
 #define FS_SUBDIV     (FS_LOOP_B + 1)                      /* custom: the delay's Tap note, the next one (1/4 .. 1/16, round) */
-#define FS_LAST       FS_SUBDIV
+#define FS_FREEZE     (FS_SUBDIV + 1)                      /* b93: Reverb Freeze, momentary: on while the footswitch is held */
+#define FS_LAST       FS_FREEZE
 static int sidx(volatile float *v);
 /* what footswitch side does now, by the mode (a job number as lab_fs's) */
 __attribute__((noipa)) static int fs_job(int side)          /* noipa: tests call it */
@@ -1306,6 +1303,7 @@ static const char *lab_fs(int i)                           /* 0 / 1 presets, 2 +
     if (i == FS_LOOP_A) return "Looper: rec / play / dub";
     if (i == FS_LOOP_B) return "Looper: stop / play";
     if (i == FS_SUBDIV) return "Delay: next subdivision";
+    if (i == FS_FREEZE) return "Reverb: freeze (hold)";
     if (i < 2 || i > 2 + (int)NBLOCKS) return "?";
     put(put(t, blocks[i - 2].name), " on/off");
     return t;
@@ -1397,7 +1395,6 @@ static const struct ui_param g_footswitch[] = {
     {"Preset: Switches For", &pfs_on, 0, 1, 1, UI_LIST, 0, lab_fs_scope},   /* custom: Global, or this preset's own jobs (rows below) */
     {"Preset: Starts In", &pfs_mode, 0, 4, 1, UI_LIST, 0, lab_fs_start},
     {"Preset: Tempo", &ptempo_on, 0, 1, 1, UI_LIST, 0, lab_fs_scope},
-    {"Preset: BPM", &ptempo_bpm, 39, 240, 1, UI_LIST, 0, lab_pbpm},   /* b91: the song tempo, set here and saved with the preset */
     {"Mode", &s_fs_mode, 0, 3, 1, UI_LIST, 0, lab_fs_mode},
     {"Tap both", &s_both_tap, 0, 2, 1, UI_LIST, 0, lab_both},
     {"Hold both", &s_both_hold, 0, 2, 1, UI_LIST, 0, lab_both},
@@ -1536,6 +1533,7 @@ __attribute__((noipa)) static const char *act_pp_delete(int k)
 static const struct ui_param g_preset[] = {
     {"Output level", &s_meter_db, -30, 12, 1, UI_METER, 1, 0},       /* b78: before the master knob */
     {"Preset Level", &preset_level, -12, 12, 1, UI_DB, 0, 0},
+    {"Tempo", &ptempo_bpm, 39, 240, 1, UI_BPM, 0, 0},                 /* b93: the song tempo, saved with the preset (Not set at the bottom) */
     {"Scenes Used", &preset_scn, 1, 4, 1, UI_LIST, 0, lab_num},   /* b83 */
     {"Scene 1 Level", &scene_lvl[0], -12, 12, 1, UI_DB, 0, 0},
     {"Scene 2 Level", &scene_lvl[1], -12, 12, 1, UI_DB, 0, 0},
@@ -3094,6 +3092,7 @@ static void fs_run(int a, int side)
         ui_message("Delay: ", nn[n]);
         return;
     }
+    if (a == FS_FREEZE) { fs_fz = side; return; }         /* (let go: fs_input) */
     if (a < 2) { ctl_preset_step(a ? 1 : -1, SRC_PEDAL); return; }
     if (a == 2 + (int)NBLOCKS) { ctl_tap(fs_at ? fs_at : main_ms, SRC_PEDAL); return; }
     if (a == FS_SCENE_PREV || a == FS_SCENE_NEXT) { ctl_scene_go(0, a == FS_SCENE_NEXT ? 1 : -1, SRC_PEDAL); return; }
@@ -3257,6 +3256,7 @@ __attribute__((noipa)) static void fs_input(int fl, int fr, uint32_t at_l, uint3
             fs_both_do(&s_both_tap);
         }
     }
+    if (fs_fz >= 0 && !(held >> fs_fz & 1u)) fs_fz = -1;   /* b93: the Freeze footswitch let go */
     if (fs_lhold >= 0) {                                   /* v45: a looper footswitch held: undo / redo, clear */
         if (!(held >> fs_lhold & 1u)) fs_lhold = -1;
         else if (ms - fs_lhold_at >= tun_hold_tab[sidx(&s_tun_hold) % 3]) {
@@ -3308,6 +3308,7 @@ __attribute__((noipa)) static int fs_lit(int side, int blinking)   /* the footsw
         return inst_in(a - 2) && *blocks[a - 2].on > 0.5f;                       /* out of a free chain) */
     if (a == 2 + (int)NBLOCKS && tap_beat) return (main_ms - tap_last) % tap_beat < 90u;   /* tap: flashes the beat */
     if (a >= FS_SCENE_1 && a < FS_SCENE_1 + SCENES) return a - FS_SCENE_1 == scene_cur;    /* a scene: lit when in it */
+    if (a == FS_FREEZE) return fs_fz >= 0;                                                   /* b93: lit while frozen */
     if (a == FS_LOOP_A) return LP.state == LOOP_REC ? (int)(main_ms / 125u & 1u) : LP.state == LOOP_DUB;   /* rec: flashing */
     if (a == FS_LOOP_B) return LP.state == LOOP_PLAY || LP.state == LOOP_DUB;                /* the loop plays */
     return !blinking;                                      /* on; off briefly on a press */

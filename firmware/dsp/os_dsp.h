@@ -97,6 +97,7 @@ struct dsp_params {
     float lvl_db;            /* b78: preset level + scene level, dB (0: none), after the chain, before the tap and the master level */
     float mod_lvl, delay_lvl, rev_lvl;   /* b78: the Mod / Delay / Reverb blocks' output level, dB (a copy's: x[i].k[15]) */
     float delay_kx[2];       /* b88: the delay type's fifth knob: Smear 0..1 (Digital, Analog, Reverse, Vintage digital) or Ice's Slice size, ms (a copy's: x[i].k[6]) */
+    float rev_freeze;        /* b93: > 0.5: Reverb Freeze (the tank stops taking input and holds; momentary, never stored) */
 };
 
 void dsp_init(float fs);

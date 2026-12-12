@@ -166,6 +166,7 @@ static void fmt_value(char *o, const struct ui_param *p, float v)
     case UI_ONOFF: put(o, v > 0.5f ? "On" : "Off"); break;
     case UI_SECS:  put(o, p->label ? p->label(iround(v * 100.0f)) : "?"); break;   /* seconds: the app's label, from the knob in % */
     case UI_CENT:  o = put_u(o, (uint32_t)iround(v < 0 ? 0 : v)); put(o, " cents"); break;
+    case UI_BPM:   { int t = iround(v); if (t < 40) put(o, "Not set"); else put(put_i(o, t), " BPM"); break; }   /* b93: the preset's tempo */
     case UI_SEMI:  { int t = iround(v); if (t > 0) *o++ = '+'; o = put_i(o, t); put(o, t == 1 || t == -1 ? " semitone" : " semitones"); break; }   /* b88: Ice's interval */
     case UI_Q: {                                           /* 0.71, 1.4, 12.0 */
         int t = iround(v * 100.0f);

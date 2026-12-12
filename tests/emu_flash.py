@@ -909,12 +909,12 @@ if "command" in sym and "accept_upload" in sym:
           and flat == [20, 0, 100, 0, 250, 1, 0, 800, struct.unpack("<f", struct.pack("<f", 0.9))[0], 0, 2500, 1, 0, 3000, 20000, 0]
           and gcut == (40.0, 10000.0) and pk == "pick:0", f"{p0} {mid} {p2} {pc} {p1} {flat} {gcut} {pk}")
     call("ui_sys_button"); call("ui_input", 0, 0, 0); call("ui_input", 0, 1, 0)   # Footswitches > Stomp: left (row 8, v43c)
-    call("ui_input", 13, 0, 0)                                             # (v45: Cycle: Looper above; custom: + 4 rows at the top (b91: Preset: BPM))
+    call("ui_input", 12, 0, 0)                                             # (v45: Cycle: Looper above; custom: + 4 rows at the top (b91: Preset: BPM))
     wh = call("ui_wants_hold"); call("ui_hold"); sp = ustr()
     call("ui_input", 4, 0, 0); call("ui_input", 0, 1, 0); sb = ustr(); fsl = fl(sym["s_fs_l"])
     call("ui_sys_button"); sc = ustr()
     check("app: Settings list rows open as a list too (Footswitches > Stomp: left): pick, back on the page; SYS closes",
-          wh == 1 and sp == "pick:0" and sb == "settings:0.13" and fsl == 4.0 and sc == "home:preset", f"{wh} {sp} {sb} {fsl} {sc}")
+          wh == 1 and sp == "pick:0" and sb == "settings:0.12" and fsl == 4.0 and sc == "home:preset", f"{wh} {sp} {sb} {fsl} {sc}")
     mu.mem_write(sym["s_fs_l"], struct.pack("<f", 0.0))
     pc0 = rd(sym["preset_cur"])
     call("ui_input", 0, 1, 0); sl0 = ustr()                              # the preset list, at the current one
@@ -1128,6 +1128,18 @@ if "command" in sym and "accept_upload" in sym:
     wr(sym["rem_fs"], 2); fsi(0, 0, 0, 5000); u_on = rb("tun_on")
     wr(sym["rem_fs"], 1); fsi(0, 0, 0, 5010); u_off = rb("tun_on")
     check("app: tuner: USB 'ui fsboth' opens it, 'ui fsr' leaves", u_on == 1 and u_off == 0, f"{u_on} {u_off}")
+    # b93: Reverb Freeze (job 20): on a tap job (no long press on that side): on while held, off on release; as the long-press job
+    # (hold job 21): the tap's job on a short press (nothing frozen), frozen once held, off on release
+    wf(sym["s_fs_mode"], 2.0); wf(sym["s_fs_pt"], 1.0); wf(sym["s_fs_l"], 20.0); wf(sym["s_fs_hl"], 0.0)
+    fsi(1, 0, 1, 90000); z1 = rb("fs_fz"); fsi(0, 0, 1, 90500); z2 = rb("fs_fz"); fsi(0, 0, 0, 90600); z3 = rb("fs_fz")
+    wf(sym["s_fs_l"], 2.0); wf(sym["s_fs_hl"], 21.0)
+    gZ = fl(sym["gate_on"])
+    fsi(1, 0, 1, 91000); fsi(0, 0, 1, 91050); fsi(0, 0, 0, 91100); y1 = rb("fs_fz"); gZ1 = fl(sym["gate_on"])      # a short press: the tap's job
+    fsi(1, 0, 1, 92000); fsi(0, 0, 1, 92800); y2 = rb("fs_fz"); fsi(0, 0, 0, 92900); y3 = rb("fs_fz")
+    check("app (b93): Reverb Freeze footswitch: as a tap job, on while held; as the long-press job, a short press does the tap's job, "
+          "held freezes, let go thaws", (z1, z2, z3) == (-1, 0, -1) and y1 == -1 and gZ1 == 1.0 - gZ and y2 == 0 and y3 == -1,
+          f"{(z1, z2, z3)} {y1} {gZ} {gZ1} {y2} {y3}")
+    wf(sym["s_fs_hl"], 0.0)
     # long press (custom): Stomp mode, left: Gate on / off on a tap, Drive on / off on a long press
     md_ = rb_f("s_fs_mode"); wf(sym["s_fs_mode"], 2.0); wf(sym["s_fs_l"], 2.0); wf(sym["s_fs_hl"], 4.0); wf(sym["s_fs_pt"], 1.0)
     gA, dA = fl(sym["gate_on"]), fl(sym["drive_on"])
@@ -2352,7 +2364,7 @@ if "command" in sym and "accept_upload" in sym:
     call("ui_set_preset_page", sym["preset_page"]); call("ui_input", 0, 0, 1)
     call("ui_input", -9, 0, 0); q0 = ustr(); call("ui_input", 1, 0, 0); q1 = ustr(); call("ui_input", 1, 0, 0); q2 = ustr()
     call("ui_input", -1, 0, 0); call("ui_input", 0, 1, 0); q3 = ustr()
-    call("ui_input", 7, 0, 0); q3b = ustr()                                   # b78: meter, Preset level, Scene level come first
+    call("ui_input", 8, 0, 0); q3b = ustr()                                   # b78: meter, Preset level, (b93: Tempo), Scene levels come first
     call("ui_input", 0, 1, 0); q4 = reply("chain")                           # the Chain row: Free -> Fixed
     call("ui_input", 0, 0, 1); q5 = ustr()
     call("ui_input", 0, 1, 0); call("ui_block_button", 2, 0); q6 = ustr(); call("ui_input", 0, 0, 1)

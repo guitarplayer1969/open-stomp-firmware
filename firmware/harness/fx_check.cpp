@@ -335,6 +335,49 @@ int main()
           ice(0.0f, 1.0f, 80.0f, b2); double e0 = 0; for (int i = 0; i < N; i++) e0 += (double)b2[i] * b2[i];
           check(e / e0 > 0.5 && e / e0 < 1.5, "Ice +12: the echo keeps its level (re 0 semitones)", e / e0); }
     }
+    /* 10 (b93): Reverb Freeze: a burst, then the input closes and each tank holds; the level at 2 / 6 / 12 s after the freeze, re the
+     * level at the freeze; with no freeze the same windows (it decays); nothing blows up; engaging and releasing do not click */
+    {
+        for (int ti = 0; ti < 6; ti++) {
+            const Spec *sp = nullptr;
+            for (const Spec &s2 : specs) if (s2.kind == REV && s2.type == ti) sp = &s2;
+            if (!sp) continue;
+            double lv[2][4]; double peak = 0, worst = -200;
+            for (int fz = 0; fz < 2; fz++) {
+                init_all();
+                int n_blk = (int)(16.0 * FS / 32.0);                  /* 16 s */
+                int t_frz = (int)(1.5 * FS / 32.0);
+                double acc[4] = {0, 0, 0, 0}; int cnt[4] = {0, 0, 0, 0};
+                float p1 = 0, p2 = 0; double d2max = 0, amax = 0;
+                for (int b = 0; b < n_blk; b++) {
+                    float x[32];
+                    for (int i = 0; i < 32; i++) { int n = b * 32 + i; x[i] = n < 14400 ? 0.3f * (float)std::sin(2.0 * M_PI * 196.0 * n / FS) * (0.6f + 0.4f * (float)std::sin(2.0 * M_PI * 3.1 * n / FS)) : 0.0f; }
+                    float in[32]; for (int i = 0; i < 32; i++) in[i] = x[i];
+                    bool frz = fz && b >= t_frz && b < n_blk - (int)(2.0 * FS / 32.0);   /* released 2 s before the end */
+                    rev.process(x, 32, true, ti, sp->mid, KC, frz);
+                    for (int i = 0; i < 32; i++) {
+                        float w = x[i] - in[i];
+                        double a = std::fabs(w); if (a > peak) peak = a;
+                        float d2 = std::fabs(w - 2 * p1 + p2); p2 = p1; p1 = w;
+                        if (b > t_frz - 40 && b < t_frz + 40) { d2max = std::fmax(d2max, d2); amax = std::fmax(amax, a); }
+                        if (b >= t_frz - 16 && b < t_frz) { acc[0] += w * w; cnt[0]++; }
+                        double dt = (double)(b - t_frz) * 32.0 / FS;
+                        int wi = dt >= 1.8 && dt < 2.2 ? 1 : dt >= 5.8 && dt < 6.2 ? 2 : dt >= 11.8 && dt < 12.2 ? 3 : -1;
+                        if (wi > 0) { acc[wi] += w * w; cnt[wi]++; }
+                    }
+                }
+                for (int w = 0; w < 4; w++) lv[fz][w] = cnt[w] ? std::sqrt(acc[w] / cnt[w]) : 0;
+                if (fz) worst = 20 * std::log10(std::fmax(1e-9, d2max / std::fmax(amax, 1e-9)));
+            }
+            char t[110];
+            double h2 = 20 * std::log10(lv[1][1] / (lv[1][0] + 1e-12) + 1e-12), h6 = 20 * std::log10(lv[1][2] / (lv[1][0] + 1e-12) + 1e-12), h12 = 20 * std::log10(lv[1][3] / (lv[1][0] + 1e-12) + 1e-12);
+            double u6 = 20 * std::log10(lv[0][2] / (lv[0][0] + 1e-12) + 1e-12);
+            printf("   %-8s frozen: 2 s %+.1f dB, 6 s %+.1f dB, 12 s %+.1f dB; not frozen at 6 s %+.1f dB; peak %.2f\n", sp->name, h2, h6, h12, u6, peak);
+            snprintf(t, sizeof t, "Freeze %s: bounded (peak < 1.5)", sp->name); check(peak < 1.5, t, peak);
+            snprintf(t, sizeof t, "Freeze %s: holds longer than the normal tail (6 s)", sp->name); check(h6 > u6 + 6.0 || h6 > -6.0, t, h6 - u6);
+            snprintf(t, sizeof t, "Freeze %s: engaging does not click", sp->name); check(worst < -30, t, worst);
+        }
+    }
     printf(fails ? "%d FAILED\n" : "all passed\n", fails);
     return fails ? 1 : 0;
 }
