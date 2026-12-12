@@ -40,7 +40,15 @@ on the Preset page. The Preset page opens with an **Output level** meter.
 
 **Scenes:** **Scenes used** (1..4) per preset; next/previous scene wraps inside it. Scenes always start at 1.
 
-**Cab:** **Length** row (`cab_len` 0..4 = 384 / 512 / 1024 / 2048 / 4096 samples of the IR, default 1024). Not a MIDI CC target.
+**Cab:** a **Length** row on the Cab page (`cab_len`, 0..4, default 2) says how much of the IR plays. The pedal's list shows each entry as a name and the length in samples (the name carries the time); an IR shorter than the setting plays in full. Not a MIDI CC target. A browser list should show the same:
+
+| `cab_len` | Name on the pedal | IR samples |
+|---|---|---|
+| 0 | Economy (8 ms) | 384 (the original length) |
+| 1 | Light (11 ms) | 512 |
+| 2 | Normal (21 ms), **default** | 1024 |
+| 3 | High-res (43 ms) | 2048 |
+| 4 | Max (85 ms) | 4096 (the stock maximum) |
 
 **Footswitches:** long press jobs and a long-press time; **Presets: first / last** range for next/previous preset (global);
 per-preset footswitch and tempo settings (`pfs_*`, `ptempo_*`); "Delay: next subdivision" as a footswitch job.
@@ -64,7 +72,7 @@ reads the parameter list from the pedal needs nothing; anything with a hard-code
 1. **Parameter keys.** Every parameter is a named key (the same names the USB commands and the stored presets use). The new keys, with their
    ranges, are in the table at the end. Nothing was removed or renamed; only three ranges grew (below).
 2. **Type lists (enumerations):** `od_type` 0..9 → **0..22** (names above), `delay_type` 0..4 → **0..5** (…, Reverse, **Vintage digital**),
-   `rev_type` 0..4 → **0..5** (…, Shimmer, **Cloud**), `cab_len` 0..4 (new).
+   `rev_type` 0..4 → **0..5** (…, Shimmer, **Cloud**), `cab_len` 0..4 (new; names and sample counts in the Cab table above).
 3. **Per-type knob pages.** The drive block shows a different set of knobs per `od_type` (table above); each knob is its own key
    (for example `ts9_drive`, `acpre_notch`). Delay and reverb pages gained rows (`ana_mod`, `vdly_*`, `cloud_*`, `*_lcut`, `*_hcut`).
 4. **Block name:** block 2 is now called **DRV/COMP** (tile name "Drive"); the USB `block` command accepts `drv/comp` and still accepts `od/fx`.
