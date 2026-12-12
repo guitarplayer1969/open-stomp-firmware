@@ -732,6 +732,16 @@ if "command" in sym and "accept_upload" in sym:
     check("app: a preset with its own footswitches: loading it brings its jobs (and mode), loading another puts the global ones back",
           own_l0 == 7.0 and g_l == 7.0 and g_on == 0.0 and g_hr == 0.0 and o_l == 2.0 and o_hr == 9.0 and o_on == 1.0 and o_pl == 2.0
           and o_mode == 2.0 and g2_l == 7.0, f"{own_l0} {g_l} {g_on} {g_hr} {o_l} {o_hr} {o_on} {o_pl} {o_mode} {g2_l}")
+    # b91: a preset's own tempo: set by the Preset: BPM row, saved with the preset, brought back on loading; 39 = not set
+    setf("ptempo_on", 1.0); setf("ptempo_bpm", 100.0); call("fs_scope_sync"); tb_row = rd(sym["tap_beat"])     # (the row: the tempo follows)
+    cmd("preset_save 11 Song 100"); setf("ptempo_bpm", 39.0); call("fs_scope_sync")
+    cmd("preset_save 12 No Tempo")
+    mu.mem_write(sym["tap_beat"], struct.pack("<I", 800))
+    cmd("preset 11"); tb11 = rd(sym["tap_beat"]); bpm11 = getf("ptempo_bpm")
+    cmd("preset 12"); tb12 = rd(sym["tap_beat"]); bpm12 = getf("ptempo_bpm")
+    check("app (b91): a preset's own tempo: the Preset: BPM row sets the tempo (100 BPM = 600 ms); the preset brings it back on loading; "
+          "'Not set' (39) leaves the tempo as it was",
+          tb_row == 600 and tb11 == 600 and bpm11 == 100.0 and tb12 == 600 and bpm12 == 39.0, f"{tb_row} {tb11} {bpm11} {tb12} {bpm12}")
     wf(sym["s_fs_l"], 0.0); wf(sym["s_fs_r"], 1.0); wf(sym["s_fs_hr"], 0.0); call("fs_scope_sync")
     # naming on the pedal: SAVE (list on the current preset) > SAVE (Name page) > SYS x2 deletes "P2" >
     # type "Bass" with the knob > SAVE stores it, values unchanged
@@ -899,12 +909,12 @@ if "command" in sym and "accept_upload" in sym:
           and flat == [20, 0, 100, 0, 250, 1, 0, 800, struct.unpack("<f", struct.pack("<f", 0.9))[0], 0, 2500, 1, 0, 3000, 20000, 0]
           and gcut == (40.0, 10000.0) and pk == "pick:0", f"{p0} {mid} {p2} {pc} {p1} {flat} {gcut} {pk}")
     call("ui_sys_button"); call("ui_input", 0, 0, 0); call("ui_input", 0, 1, 0)   # Footswitches > Stomp: left (row 8, v43c)
-    call("ui_input", 12, 0, 0)                                             # (v45: Cycle: Looper above; custom: + 3 rows at the top)
+    call("ui_input", 13, 0, 0)                                             # (v45: Cycle: Looper above; custom: + 4 rows at the top (b91: Preset: BPM))
     wh = call("ui_wants_hold"); call("ui_hold"); sp = ustr()
     call("ui_input", 4, 0, 0); call("ui_input", 0, 1, 0); sb = ustr(); fsl = fl(sym["s_fs_l"])
     call("ui_sys_button"); sc = ustr()
     check("app: Settings list rows open as a list too (Footswitches > Stomp: left): pick, back on the page; SYS closes",
-          wh == 1 and sp == "pick:0" and sb == "settings:0.12" and fsl == 4.0 and sc == "home:preset", f"{wh} {sp} {sb} {fsl} {sc}")
+          wh == 1 and sp == "pick:0" and sb == "settings:0.13" and fsl == 4.0 and sc == "home:preset", f"{wh} {sp} {sb} {fsl} {sc}")
     mu.mem_write(sym["s_fs_l"], struct.pack("<f", 0.0))
     pc0 = rd(sym["preset_cur"])
     call("ui_input", 0, 1, 0); sl0 = ustr()                              # the preset list, at the current one
@@ -1910,7 +1920,7 @@ if "command" in sym and "accept_upload" in sym:
     wf_("s_fs_mode", m_save); call("pages_sync")
     cmd("drums on"); u_on = rb("dr_on"); cmd("drums toggle"); u_tg = rb("dr_on"); cmd("drums off"); u_off = rb("dr_on")
     check("app (v51): USB 'drums on|toggle|off'", (u_on, u_tg, u_off) == (1, 0, 0), f"{(u_on, u_tg, u_off)}")
-    wf_("s_dr_tap", 1.0); call("prefs_apply")
+    wf_("s_dr_tap", 1.0); mu.mem_write(sym["tap_beat"], struct.pack("<I", 1000)); call("prefs_apply")   # (b91: a known start: presets can now set the tempo)
     call("tap_tempo", 200000); call("tap_tempo", 200500); call("tap_tempo", 201000); call("prefs_apply")
     b120, d120 = rb_f("s_dr_bpm"), rf(DR + 4)
     wf_("s_dr_bpm", 90.0); call("prefs_apply"); tb90 = rd(sym["tap_beat"])

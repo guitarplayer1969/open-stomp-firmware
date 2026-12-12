@@ -3,7 +3,7 @@
 This branch (`custom-drives-cloud-delays`) is Michael Hallerbach's work on top of Frank's Open Stomp firmware 1.0.1. It is
 built and tested on the desktop and in the ARM emulator suites; **it has not been heard on a real pedal yet** — the new
 effects are a first pass tuned by measurement. All new DSP is written from scratch (nothing copied from SORAN or Strymon).
-No existing effect was removed, and existing presets sound the same unless noted below. Latest build: **91**.
+No existing effect was removed, and existing presets sound the same unless noted below. Latest build: **92**.
 
 Frank, thank you for the project. Everything here is a starting point: take what is useful, change what isn't.
 
@@ -58,6 +58,8 @@ on the Preset page. The Preset page opens with an **Output Level** meter.
 | 3 | High-res (43 ms) | 2048 |
 | 4 | Max (85 ms) | 4096 (the stock maximum) |
 
+**Preset tempo (build 92):** `ptempo_on` now defaults to 1 (This Preset) and `ptempo_bpm` is 39..240, where 39 means "not set" (the tempo then carries over, as before). A new Settings row "Preset: BPM" (Footswitches group, after "Preset: Tempo") edits it; loading a preset with a BPM set sets the tap tempo, the delays and (with Tempo follows tap) the drums, so the tap splash shows it before any tap. Both keys are stored with the preset.
+
 **Footswitches:** long-press actions and a long-press time; **Presets: first / last** range for next/previous preset (global);
 per-preset footswitch and tempo settings (`pfs_*`, `ptempo_*`); "Delay: next subdivision" as a footswitch action.
 
@@ -92,7 +94,7 @@ reads the parameter list from the pedal needs nothing; anything with a hard-code
    keys and **Scenes Used** are *not* scene-able values (they are per preset); everything else follows the existing scene rules.
 7. **MIDI CC assignments:** every new key can be a CC target, except `cab_len`, `pfs_*` and `ptempo_*`.
 8. **Settings** (global, stored with the settings, not the preset): `home_meter`, `scene_splash`, `fs_press_time`, `fs_pre_lo`, `fs_pre_hi`.
-9. **Firmware version / build** is in the `ok version … build …` reply and under Settings › Info › Firmware, as before; builds on this branch go up to 91 (the build number is bumped for every delivered build).
+9. **Firmware version / build** is in the `ok version … build …` reply and under Settings › Info › Firmware, as before; builds on this branch go up to 92 (the build number is bumped for every delivered build).
 10. **Labels (build 88):** the labels on the pedal were spelled out and capitalised to match the browser (Modulation, Low Cut, High Cut, Low End, Pre-Delay, Distortion, Gain Boost, High-Pass Filter, Low-Pass Filter, Mid Frequency, Wow and Flutter, Tap Note; Settings: Preset Level, Scenes Used, Scene 1..4 Level, Output Meter, Scene Splash, Long Press Time, Preset Starts In, Switches For, Presets: First / Last). The block name "Mod" and "DRV/COMP" stay short, because the tiles are tight. A slider row moves its bar right when the name is long.
 
 ## The browser simulator ("Try it" page) — what to do on Frank's side

@@ -106,7 +106,7 @@ static volatile float geq_on = 0, geq[EQ_K] = EQ_PAR_DEFAULT;
 static volatile float mod_on = 0, mod_type = 0, rev_on = 0, rev_type = 0, delay_type = 0, delay_note = 1;
 /* Per preset (custom): its own footswitch jobs (pfs_on; pfs_mode: the mode it starts in, 4: as it is) and its own tempo
  * (ptempo_on, ptempo_bpm); stored with the preset like any key (see fs_scope_sync) */
-static volatile float pfs_on = 0, pfs_mode = 4, pfs_l = 10, pfs_r = 8, pfs_hl = 0, pfs_hr = 0, ptempo_on = 0, ptempo_bpm = 120;
+static volatile float pfs_on = 0, pfs_mode = 4, pfs_l = 10, pfs_r = 8, pfs_hl = 0, pfs_hr = 0, ptempo_on = 1, ptempo_bpm = 39;   /* (b91: a preset keeps its own tempo by default; 39 = not set: the tempo carries over) */
 static volatile float mod_kv[9][5] = {
     {0.8f, 0.5f, 0.5f}, {4, 0.4f}, {0.3f, 0.7f, 0.5f, 0.5f}, {0.5f, 0.8f, 0.4f, 1}, {2, 0.7f, 0}, {5, 0.6f, 0.3f},
     {0, 0.7f, 1}, {0.6f, 0.7f, 0.5f, 0, 1}, {10, 0.5f}};
@@ -730,7 +730,7 @@ static const struct { const char *key; volatile float *v; float lo, hi; uint8_t 
     {"drive", &drive, 0, 1, 0}, {"tone", &tone, 0, 1, 0}, {"mix", &mix, 0, 1, 0}, {"amp", &amp_on, 0, 1, 0},
     {"amp_in", &amp_in, -24, 24, 0}, {"amp_out", &amp_out, -36, 12, 0}, {"amp_model", &amp_model, 0, M_COUNT - 1, 0},
     {"pfs_on", &pfs_on, 0, 1, 0}, {"pfs_mode", &pfs_mode, 0, 4, 0}, {"pfs_l", &pfs_l, 0, 40, 0}, {"pfs_r", &pfs_r, 0, 40, 0},
-    {"pfs_hl", &pfs_hl, 0, 41, 0}, {"pfs_hr", &pfs_hr, 0, 41, 0}, {"ptempo_on", &ptempo_on, 0, 1, 0}, {"ptempo_bpm", &ptempo_bpm, 40, 240, 0},
+    {"pfs_hl", &pfs_hl, 0, 41, 0}, {"pfs_hr", &pfs_hr, 0, 41, 0}, {"ptempo_on", &ptempo_on, 0, 1, 0}, {"ptempo_bpm", &ptempo_bpm, 39, 240, 0},
     {"cab", &cab_on, 0, 1, 0}, {"cab_ir", &cab_ir, 0, M_COUNT - 1, 0}, {"cab_level", &cab_level, -24, 12, 0},
     {"eq", &eq_on, 0, 1, 0}, {"eq_type", &eq_type, 0, EQ_TYPES - 1, 0},
     {"eq_lcut", &eq_par[0], 20, 1000, 20}, {"eq_bass", &eq_par[1], -15, 15, 20}, {"eq_bass_hz", &eq_par[2], 40, 500, 20},
@@ -1228,6 +1228,13 @@ LABELS(lab_lcd_whole, "Faster", "Whole frames")
 LABELS(lab_loop_keep, "On its page only", "Until switched off")   /* v52b */
 LABELS(lab_dr_via, "Start / stop drums", "Their blocks only")   /* v51 (the other: as v50, no wait) */
 static const char *lab_dr_pat(int i) { return drums_name(i); }
+static const char *lab_pbpm(int i)                         /* b91: the preset's own tempo: "100 BPM", or "Not set" */
+{
+    static char t[12];
+    if (i < 40) { put(t, "Not set"); return t; }
+    put(fmt_u(t, (uint32_t)i), " BPM");
+    return t;
+}
 static const char *lab_bpm(int i)                          /* "120 BPM" */
 {
     static char t[2][12];
@@ -1390,6 +1397,7 @@ static const struct ui_param g_footswitch[] = {
     {"Preset: Switches For", &pfs_on, 0, 1, 1, UI_LIST, 0, lab_fs_scope},   /* custom: Global, or this preset's own jobs (rows below) */
     {"Preset: Starts In", &pfs_mode, 0, 4, 1, UI_LIST, 0, lab_fs_start},
     {"Preset: Tempo", &ptempo_on, 0, 1, 1, UI_LIST, 0, lab_fs_scope},
+    {"Preset: BPM", &ptempo_bpm, 39, 240, 1, UI_LIST, 0, lab_pbpm},   /* b91: the song tempo, set here and saved with the preset */
     {"Mode", &s_fs_mode, 0, 3, 1, UI_LIST, 0, lab_fs_mode},
     {"Tap both", &s_both_tap, 0, 2, 1, UI_LIST, 0, lab_both},
     {"Hold both", &s_both_hold, 0, 2, 1, UI_LIST, 0, lab_both},
@@ -1712,7 +1720,7 @@ static void fs_load_hook(int after)
         fs_own = 1;
         if (pfs_mode < 3.5f) s_fs_mode = (float)sidx(&pfs_mode);
     }
-    if (ptempo_on > 0.5f) tempo_set(60000u / (uint32_t)(ptempo_bpm + 0.5f), 0);
+    if (ptempo_on > 0.5f && ptempo_bpm >= 39.5f) tempo_set(60000u / (uint32_t)(ptempo_bpm + 0.5f), 0);   /* (b91: not set: the tempo carries over) */
 }
 __attribute__((noipa)) static void fs_scope_sync(void)     /* every main-loop pass: the scope row changed; edits are mirrored */
 {
@@ -1723,6 +1731,14 @@ __attribute__((noipa)) static void fs_scope_sync(void)     /* every main-loop pa
         fs_own = own;
     }
     for (int i = 0; i < 4; i++) { if (own) *fs_pre[i] = *fs_live[i]; else fs_g[i] = *fs_live[i]; }
+    static float bpm_seen = -1.0f;                          /* b91: Preset: BPM edited on the pedal (or by USB): the tempo follows at once */
+    if (ptempo_bpm != bpm_seen) {
+        bpm_seen = ptempo_bpm;
+        if (ptempo_on > 0.5f && ptempo_bpm >= 39.5f) {
+            int cur = tap_beat ? (int)(60000u / tap_beat) : 0, want = (int)(ptempo_bpm + 0.5f);
+            if (cur - want > 1 || want - cur > 1) tempo_set(60000u / (uint32_t)want, 0);
+        }
+    }
 }
 static int scenes_in_preset(void)                          /* the preset has scenes (saved or being made), or one is in use */
 {
