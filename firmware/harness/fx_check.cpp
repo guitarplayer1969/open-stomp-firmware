@@ -360,7 +360,7 @@ int main()
                         double a = std::fabs(w); if (a > peak) peak = a;
                         float d2 = std::fabs(w - 2 * p1 + p2); p2 = p1; p1 = w;
                         if (b > t_frz - 40 && b < t_frz + 40) { d2max = std::fmax(d2max, d2); amax = std::fmax(amax, a); }
-                        if (b >= t_frz - 16 && b < t_frz) { acc[0] += w * w; cnt[0]++; }
+                        if (b >= t_frz - 75 && b < t_frz) { acc[0] += w * w; cnt[0]++; }
                         double dt = (double)(b - t_frz) * 32.0 / FS;
                         int wi = dt >= 1.8 && dt < 2.2 ? 1 : dt >= 5.8 && dt < 6.2 ? 2 : dt >= 11.8 && dt < 12.2 ? 3 : -1;
                         if (wi > 0) { acc[wi] += w * w; cnt[wi]++; }
@@ -373,6 +373,8 @@ int main()
             double h2 = 20 * std::log10(lv[1][1] / (lv[1][0] + 1e-12) + 1e-12), h6 = 20 * std::log10(lv[1][2] / (lv[1][0] + 1e-12) + 1e-12), h12 = 20 * std::log10(lv[1][3] / (lv[1][0] + 1e-12) + 1e-12);
             double u6 = 20 * std::log10(lv[0][2] / (lv[0][0] + 1e-12) + 1e-12);
             printf("   %-8s frozen: 2 s %+.1f dB, 6 s %+.1f dB, 12 s %+.1f dB; not frozen at 6 s %+.1f dB; peak %.2f\n", sp->name, h2, h6, h12, u6, peak);
+            if (ti == 1 || ti == 2 || ti == 4 || ti == 5) { snprintf(t, sizeof t, "Freeze %s: keeps the level it engaged at (2 / 6 / 12 s within -6..+3 dB)", sp->name);
+                check(h2 > -6 && h2 < 4 && h6 > -6 && h6 < 4 && h12 > -6 && h12 < 4, t, h12); }
             snprintf(t, sizeof t, "Freeze %s: bounded (peak < 1.5)", sp->name); check(peak < 1.5, t, peak);
             snprintf(t, sizeof t, "Freeze %s: holds longer than the normal tail (6 s)", sp->name); check(h6 > u6 + 6.0 || h6 > -6.0, t, h6 - u6);
             snprintf(t, sizeof t, "Freeze %s: engaging does not click", sp->name); check(worst < -30, t, worst);

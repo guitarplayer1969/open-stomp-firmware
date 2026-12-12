@@ -709,6 +709,8 @@ struct Rev {
     Room room; Hall hall; Plate plate; Spring spring;
     float in[64], wet[64];
     float cs[4] = {0, 0, 0, 0};                             /* the wet signal's Low cut / High cut: two one-poles each way */
+    float fenv = 0, fref = 0, fg = 1;                       /* b95: Freeze keeps the level it engaged at: the wet's level (slow), its value at the freeze, the gain */
+    bool flat = false, fprev = false;                       /* (the level is being held; Freeze was on last block) */
     /* (at start-up, outside the audio interrupt: the whole arena at once) */
     void init(float *m, float f) { arena = m; fs = f; type = -1; amt = 0; send = mix = 0; idle = 0; clr = -1; for (int i = 0; i < ARENA; i++) m[i] = 0.0f; }
     int used = 0;                                           /* arena floats the current type uses */
@@ -728,7 +730,7 @@ struct Rev {
     {
         type = t; idle = 0;
         for (int i = 0; i < REV_K; i++) kk[i] = kn[i];
-        cs[0] = cs[1] = cs[2] = cs[3] = 0.0f;
+        cs[0] = cs[1] = cs[2] = cs[3] = 0.0f; fenv = fref = 0.0f; fg = 1.0f; flat = fprev = false;
         float *m = arena;
         switch (t) {
         case REV_HALL: hall.init(m, fs); break;
@@ -776,10 +778,21 @@ struct Rev {
             float c = onepole(hi, fs);
             for (int i = 0; i < n; i++) { cs[2] += c * (wet[i] - cs[2]); cs[3] += c * (cs[2] - cs[3]); wet[i] = cs[3]; }
         }
+        float ea = 0;                                       /* b95: Freeze holds the level it engaged at (a tank with the loss taken out still fills) */
+        for (int i = 0; i < n; i++) ea += wet[i] < 0 ? -wet[i] : wet[i];
+        if (frz && !fprev) { fref = fenv; flat = fref > 1e-4f; }
+        fprev = frz;
+        fenv += (ea * inv - fenv) * (0.0133f * (float)n * (1.0f / 32.0f));
+        float g0 = fg, g1 = 1.0f;
+        if (flat) {
+            g1 = fenv > fref ? fref / fenv : 1.0f;
+            if (!frz && fenv <= fref) flat = false;         /* (let go: back to 1 as the tail falls to that level) */
+        }
+        fg = g1;
         float peak = 0;
         for (int i = 0; i < n; i++) {
             float f = (float)(i + 1) * inv;
-            x[i] += wet[i] * (m0 + (m1 - m0) * f) * (a0 + (a1 - a0) * f);
+            x[i] += wet[i] * (m0 + (m1 - m0) * f) * (a0 + (a1 - a0) * f) * (g0 + (g1 - g0) * f);
             float a = wet[i] < 0 ? -wet[i] : wet[i];
             peak = a > peak ? a : peak;
         }
