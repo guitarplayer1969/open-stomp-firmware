@@ -17,7 +17,7 @@ template <bool SHIM> struct PlateCore {
     void init(os::Host &h, float f)
     {
         fs = f;
-        pre.init(h, 4800);
+        pre.init(h, 9600);
         d1.init(h, sc(142)); d2.init(h, sc(107)); d3.init(h, sc(379)); d4.init(h, sc(277));
         m1.init(h, sc(672) + 64); t1.init(h, sc(4453)); a1.init(h, sc(1800)); t2.init(h, sc(3720));
         m2.init(h, sc(908) + 64); t3.init(h, sc(4217)); a2.init(h, sc(2656)); t4.init(h, sc(3163));
@@ -33,7 +33,7 @@ template <bool SHIM> struct PlateCore {
         shim = SHIM ? 0.55f * os::clamp(k1, 0.0f, 1.0f) : 0.0f;
         dec += (tdec - dec) * kc;
         damp += ((1.0f - tone) * 0.7f + 0.0005f - damp) * kc;
-        pd = SHIM ? 1 : (int)(os::clamp(k1, 0.0f, 99.0f) * 0.001f * fs) + 1;
+        pd = SHIM ? 1 : (int)(os::clamp(k1, 0.0f, 200.0f) * 0.001f * fs) + 1;
         mo.block(1.0f, n, fs);
     }
     static float mod_ap(os::DelayLine &d, float x, float g, float len)
