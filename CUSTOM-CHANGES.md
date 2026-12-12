@@ -165,7 +165,7 @@ Cloud: Pre-Delay 0–99 ms; Low End = how much bass the tail keeps; Diffusion lo
 
 **Levels and scenes.** Level rows (Mod, Delay, Reverb and their copies) are −12 to +12 dB, 0 = unchanged. On the Preset page: Output Level (a live meter: the chain's *average* level, 0 dB = −18 dBFS; green up to 0, yellow to +3, red above; a separate red clip light on real peaks — in the browser it can be a meter or left out, the simulator has no audio), Preset Level and Scene 1–4 Level (−12 to +12 dB; each scene's level adds to the preset's), and **Scenes Used** 1–4 (next/previous scene wraps after that many; scene 1 is always the first).
 
-**Cab Length** and the footswitch/settings options are described in the sections above; "Preset Starts In" has the values Presets, Scenes, Stomp, Looper and Keep current mode (do not change the mode).
+**Cab Length** and the footswitch/settings options are described in the sections above; "Preset Starts In" has the values Presets, Scenes, Stomp, Looper and Keep Current Mode (do not change the mode).
 
 **Footswitch actions** are the things a footswitch can do when it is pressed (or held, for the long-press ones): Previous Preset, Next Preset, a block on/off
 (Gate, Drive/Comp, Amp, Cab, EQ, Mod, Delay, Reverb …), Tap Tempo, Previous Scene, Next Scene, Scene 1–4, Looper: Record / Play / Overdub, Looper: Stop / Play,
@@ -183,14 +183,14 @@ The pedal's small screen abbreviates; **the browser should use the spelled-out n
 
 | key | label on the pedal | spelled out for the browser | stored range | shown as |
 |---|---|---|---|---|
-| `pfs_on` | Switches for | Preset: Use This Preset's Own Footswitch Settings | 0/1 | This preset / Global |
-| `pfs_mode` | Preset starts in | Preset: Footswitch Mode the Preset Starts in (Presets, Scenes, Stomp, Looper, Keep current mode) | 0..4 | list |
+| `pfs_on` | Switches for | Preset: Own Footswitch Settings (Global or This Preset) | 0/1 | This Preset / Global |
+| `pfs_mode` | Preset starts in | Preset: Starting Footswitch Mode (Presets, Scenes, Stomp, Looper, Keep Current Mode) | 0..4 | list |
 | `pfs_l` | Left footswitch | Preset: Left Footswitch Action | 0..40 | list of actions |
 | `pfs_r` | Right footswitch | Preset: Right Footswitch Action | 0..40 | list of actions |
 | `pfs_hl` | Left long press | Preset: Left Footswitch Long-Press Action | 0..41 | list of actions (0 = Nothing) |
 | `pfs_hr` | Right long press | Preset: Right Footswitch Long-Press Action | 0..41 | list of actions (0 = Nothing) |
-| `ptempo_on` | Tempo | Preset: Use This Preset's Own Tempo (Global or This preset) | 0/1 | This preset / Global |
-| `ptempo_bpm` | Tempo | Preset: Tempo in Beats per Minute | 40..240 | BPM |
+| `ptempo_on` | Tempo | Preset: Own Tempo (Global or This Preset) | 0/1 | This Preset / Global |
+| `ptempo_bpm` | Tempo | Preset: Tempo (Beats per Minute) | 40..240 | BPM |
 | `ana_mod` | Mod | Analog Delay: Modulation | 0..1 | 0–100 % |
 | `vdly_fb` | Feedback | Vintage Digital Delay: Feedback | 0..0.95 | 0–95 % |
 | `vdly_mix` | Mix | Vintage Digital Delay: Mix | 0..1 | 0–100 % |
@@ -239,30 +239,30 @@ The pedal's small screen abbreviates; **the browser should use the spelled-out n
 | `timmy_gain` | Gain | Timmy Overdrive: Gain | 0..1 | 0.0–10.0 |
 | `timmy_bass` | Bass | Timmy Overdrive: Bass | 0..1 | 0.0–10.0 |
 | `timmy_treble` | Treble | Timmy Overdrive: Treble | 0..1 | 0.0–10.0 |
-| `studio_gain` | Gain | Studio Pre (microphone Preamp): Gain | 0..1 | 0.0–10.0 |
-| `studio_hpf` | HPF | Studio Pre (microphone Preamp): High-Pass Filter | 0..1 | 0.0–10.0 |
-| `studio_lpf` | LPF | Studio Pre (microphone Preamp): Low-Pass Filter | 0..1 | 0.0–10.0 |
-| `studio_output` | Output | Studio Pre (microphone Preamp): Output | 0..1 | 0.0–10.0 |
-| `bassdi_volume` | Volume | Bass DI (bass Preamp): Volume | 0..1 | 0.0–10.0 |
-| `bassdi_bass` | Bass | Bass DI (bass Preamp): Bass | 0..1 | 0.0–10.0 |
-| `bassdi_treble` | Treble | Bass DI (bass Preamp): Treble | 0..1 | 0.0–10.0 |
-| `bassdi_lowcut` | Low cut | Bass DI (bass Preamp): Low-Cut Filter | 0..1 | Off / On |
-| `acpre_gain` | Gain | Acoustic Pre (acoustic-Guitar Preamp): Gain | 0..1 | 0.0–10.0 |
-| `acpre_volume` | Volume | Acoustic Pre (acoustic-Guitar Preamp): Volume | 0..1 | 0.0–10.0 |
-| `acpre_bass` | Bass | Acoustic Pre (acoustic-Guitar Preamp): Bass | 0..1 | 0.0–10.0 |
-| `acpre_mid` | Mid | Acoustic Pre (acoustic-Guitar Preamp): Mid | 0..1 | 0.0–10.0 |
-| `acpre_midfreq` | Mid freq | Acoustic Pre (acoustic-Guitar Preamp): Mid Frequency | 0..1 | 0.0–10.0 |
-| `acpre_presence` | Presence | Acoustic Pre (acoustic-Guitar Preamp): Presence | 0..1 | 0.0–10.0 |
-| `acpre_treble` | Treble | Acoustic Pre (acoustic-Guitar Preamp): Treble | 0..1 | 0.0–10.0 |
-| `acpre_notch` | Notch (0 = off) | Acoustic Pre (acoustic-Guitar Preamp): Notch Filter Depth (0 = off) | 0..1 | 0.0–10.0 |
+| `studio_gain` | Gain | Studio Pre (Microphone Preamp): Gain | 0..1 | 0.0–10.0 |
+| `studio_hpf` | HPF | Studio Pre (Microphone Preamp): High-Pass Filter | 0..1 | 0.0–10.0 |
+| `studio_lpf` | LPF | Studio Pre (Microphone Preamp): Low-Pass Filter | 0..1 | 0.0–10.0 |
+| `studio_output` | Output | Studio Pre (Microphone Preamp): Output | 0..1 | 0.0–10.0 |
+| `bassdi_volume` | Volume | Bass DI (Bass Preamp): Volume | 0..1 | 0.0–10.0 |
+| `bassdi_bass` | Bass | Bass DI (Bass Preamp): Bass | 0..1 | 0.0–10.0 |
+| `bassdi_treble` | Treble | Bass DI (Bass Preamp): Treble | 0..1 | 0.0–10.0 |
+| `bassdi_lowcut` | Low cut | Bass DI (Bass Preamp): Low-Cut Filter | 0..1 | Off / On |
+| `acpre_gain` | Gain | Acoustic Pre (Acoustic-Guitar Preamp): Gain | 0..1 | 0.0–10.0 |
+| `acpre_volume` | Volume | Acoustic Pre (Acoustic-Guitar Preamp): Volume | 0..1 | 0.0–10.0 |
+| `acpre_bass` | Bass | Acoustic Pre (Acoustic-Guitar Preamp): Bass | 0..1 | 0.0–10.0 |
+| `acpre_mid` | Mid | Acoustic Pre (Acoustic-Guitar Preamp): Mid | 0..1 | 0.0–10.0 |
+| `acpre_midfreq` | Mid freq | Acoustic Pre (Acoustic-Guitar Preamp): Mid Frequency | 0..1 | 0.0–10.0 |
+| `acpre_presence` | Presence | Acoustic Pre (Acoustic-Guitar Preamp): Presence | 0..1 | 0.0–10.0 |
+| `acpre_treble` | Treble | Acoustic Pre (Acoustic-Guitar Preamp): Treble | 0..1 | 0.0–10.0 |
+| `acpre_notch` | Notch (0 = off) | Acoustic Pre (Acoustic-Guitar Preamp): Notch Filter Depth (0 = off) | 0..1 | 0.0–10.0 |
 | `jfet_boost` | Boost | JFET Boost: Boost | 0..1 | 0.0–10.0 |
 | `jfet_level` | Level | JFET Boost: Level | 0..1 | 0.0–10.0 |
 | `jfet_tone` | Tone | JFET Boost: Tone | 0..1 | 0.0–10.0 |
 | `jfet_bass` | Bass | JFET Boost: Bass | 0..1 | 0.0–10.0 |
-| `ross_sens` | Sensitivity | Ross Comp (compressor): Sensitivity | 0..1 | 0.0–10.0 |
-| `ross_ratio` | Ratio | Ross Comp (compressor): Ratio | 0..1 | 0.0–10.0 |
-| `ross_attack` | Attack | Ross Comp (compressor): Attack | 0..1 | 0.0–10.0 |
-| `ross_level` | Level | Ross Comp (compressor): Level | 0..1 | 0.0–10.0 |
+| `ross_sens` | Sensitivity | Ross Comp (Compressor): Sensitivity | 0..1 | 0.0–10.0 |
+| `ross_ratio` | Ratio | Ross Comp (Compressor): Ratio | 0..1 | 0.0–10.0 |
+| `ross_attack` | Attack | Ross Comp (Compressor): Attack | 0..1 | 0.0–10.0 |
+| `ross_level` | Level | Ross Comp (Compressor): Level | 0..1 | 0.0–10.0 |
 | `mod_level` | Level | Modulation Block: Output Level | -12..12 dB | dB |
 | `delay_level` | Level | Delay Block: Output Level | -12..12 dB | dB |
 | `rev_level` | Level | Reverb Block: Output Level | -12..12 dB | dB |
