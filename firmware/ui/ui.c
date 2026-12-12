@@ -962,19 +962,28 @@ static void draw_tile(int b)
     }
     rbox_rows(ix, iy, iw, ih, r, mv ? ACCENT : on ? bcol(b) : OFF, out, iy, iy + 4);   /* the colour strip */
     tile_info(b, info, w);
-    fit(nm, B[b].abbr && lcd_text_width(B[b].name, F_BODY) > w - 14 ? B[b].abbr : B[b].name, F_BODY, w - 14);
+    /* b88: the first line is the pedal's own short label (the abbreviation: OD/FX, Rev, ...) in the biggest type that fits; the
+     * setting stays on the small line under it. A tile with a curve (EQ) keeps the smaller type: the curve needs the room. */
+    char tu[16];                                            /* (all capitals, like the pedal's own buttons) */
+    { const char *src = B[b].abbr ? B[b].abbr : B[b].name; int k = 0; for (; src[k] && k < 15; k++) tu[k] = src[k] >= 'a' && src[k] <= 'z' ? (char)(src[k] - 32) : src[k]; tu[k] = 0; }
+    const char *tn = tu;
+    const struct lcd_font *nf = F_TITLE;
+    if (tile_has_curve(b) && !mv) nf = F_BODY;
+    else if (lcd_text_width(tn, nf) > w - 14) nf = F_BODY;
+    fit(nm, tn, nf, w - 14);
     char i2[36];
     if (d == 2) tile_info2(b, i2, w); else *i2 = 0;
     int two = *i2 && !(tile_has_curve(b) && !mv);          /* v58: a big tile: the name and the first setting on one line
                                                               (it at the right), the second setting under them */
-    int nx = text(x + 7, PF.tiles == 2 ? y + (hh - F_BODY->height) / 2 + 1 : two ? y + 8 : y + 7, nm, mv ? BG : on ? TEXT : OFF, bg, F_BODY);
+    int big = nf == F_TITLE, ny = y + (big ? 3 : 7);
+    int nx = text(x + 7, PF.tiles == 2 ? y + (hh - nf->height) / 2 + 1 : two ? y + (big ? 4 : 8) : ny, nm, mv ? BG : on ? TEXT : OFF, bg, nf);
     if (tile_has_curve(b) && !mv) tile_curve(b, x + 7, y + 29, w - 14, hh - 35);
     else if (two) {
         char i1[36];
         fit(i1, info, F_SMALL, x + w - 7 - nx - 10);
-        text_right(x + w - 7, y + 11, i1, mv ? BG : on ? DIM : OFF, bg, F_SMALL);
-        text(x + 7, y + 33, i2, mv ? BG : DIM, bg, F_SMALL);
-    } else text(x + 7, y + 30, info, mv ? BG : on ? DIM : OFF, bg, F_SMALL);
+        text_right(x + w - 7, y + (big ? 12 : 11), i1, mv ? BG : on ? DIM : OFF, bg, F_SMALL);
+        text(x + 7, y + (big ? 36 : 33), i2, mv ? BG : DIM, bg, F_SMALL);
+    } else text(x + 7, y + (big ? 33 : 30), info, mv ? BG : on ? DIM : OFF, bg, F_SMALL);
 }
 static uint32_t tile_hash(int b)
 {

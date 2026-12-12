@@ -3,7 +3,7 @@
 This branch (`custom-drives-cloud-delays`) is Michael Hallerbach's work on top of Frank's Open Stomp firmware 1.0.1. It is
 built and tested on the desktop and in the ARM emulator suites; **it has not been heard on a real pedal yet** — the new
 effects are a first pass tuned by measurement. All new DSP is written from scratch (nothing copied from SORAN or Strymon).
-No existing effect was removed, and existing presets sound the same unless noted below. Latest build: **88**.
+No existing effect was removed, and existing presets sound the same unless noted below. Latest build: **89**.
 
 Frank, thank you for the project. Everything here is a starting point: take what is useful, change what isn't.
 
@@ -65,7 +65,7 @@ per-preset footswitch and tempo settings (`pfs_*`, `ptempo_*`); "Delay: next sub
 updating while the splash is up. *Build 88:* the first tap press after a pause (more than 2 s) only shows the splash (the BPM, or "--" if none has been
 set, and a line per delay with its subdivision and time in ms) and changes nothing; a second press within 2 s starts the tap. It is the same from the
 footswitch, MIDI CC 64 and the USB `tap` command. Long presses and holds are unchanged. The Delay tile on Home shows the full effect name again
-(the subdivision there did not fit).
+(the subdivision there did not fit). *Build 89:* the first line of each Home tile is the block's short label in capitals (GATE, OD/FX, AMP, CAB, MOD, DELAY, REV), in the biggest font that fits, like the labels on the pedal's buttons.
 
 **Home screen:** the preset number now sits in front of the name; an **output meter** across the top (average level: 0 dB = −18 dBFS,
 green to 0, yellow to +3, red above; the empty part of the bar is transparent, with black markers only over the lit part; a flashing red **CLIP** to the right of the meter shows on repeated peaks (two peaks of 98 % of full scale or more within 2 s), and the Preset page meter keeps its red block; switch: Settings › Display › Output Meter);
@@ -92,7 +92,7 @@ reads the parameter list from the pedal needs nothing; anything with a hard-code
    keys and **Scenes Used** are *not* scene-able values (they are per preset); everything else follows the existing scene rules.
 7. **MIDI CC assignments:** every new key can be a CC target, except `cab_len`, `pfs_*` and `ptempo_*`.
 8. **Settings** (global, stored with the settings, not the preset): `home_meter`, `scene_splash`, `fs_press_time`, `fs_pre_lo`, `fs_pre_hi`.
-9. **Firmware version / build** is in the `ok version … build …` reply and under Settings › Info › Firmware, as before; builds on this branch go up to 88 (the build number is bumped for every delivered build).
+9. **Firmware version / build** is in the `ok version … build …` reply and under Settings › Info › Firmware, as before; builds on this branch go up to 89 (the build number is bumped for every delivered build).
 10. **Labels (build 88):** the labels on the pedal were spelled out and capitalised to match the browser (Modulation, Low Cut, High Cut, Low End, Pre-Delay, Distortion, Gain Boost, High-Pass Filter, Low-Pass Filter, Mid Frequency, Wow and Flutter, Tap Note; Settings: Preset Level, Scenes Used, Scene 1..4 Level, Output Meter, Scene Splash, Long Press Time, Preset Starts In, Switches For, Presets: First / Last). The block name "Mod" and "DRV/COMP" stay short, because the tiles are tight. A slider row moves its bar right when the name is long.
 
 ## The browser simulator ("Try it" page) — what to do on Frank's side

@@ -375,7 +375,7 @@ static const struct ui_param *rev_variant(uint8_t *n) { return rev_rows((int)(re
 #define NBLOCKS 8                 /* the pedal's eight module buttons, in chain order */
 static const struct ui_block blocks[NBLOCKS] = {
     {"Gate", &gate_on, gate_params, 1, RGB565(64, 200, 180), 0, 0, 0, 0, 0},
-    {"DRV/COMP", &drive_on, drive_params, 4, RGB565(255, 128, 56), "Drive", od_variant, 0, 0, 0},
+    {"DRV/COMP", &drive_on, drive_params, 4, RGB565(255, 128, 56), "OD/FX", od_variant, 0, 0, 0},
     {"Amp", &amp_on, amp_params, 3, RGB565(230, 72, 90), 0, amp_variant, 0, 0, 0},
     {"Cab", &cab_on, cab_params, 5, RGB565(200, 160, 90), 0, cab_variant, 0, 0, 0},
     {"EQ", &eq_on, eq_params, 18, RGB565(150, 210, 90), 0, eq_variant, &eq_curve, 0, 0},
