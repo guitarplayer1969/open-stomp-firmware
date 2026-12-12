@@ -468,7 +468,7 @@ void st_rev(const Ctx &c)
     const dsp_params *p = c.p;
     {
         float rk[fxt::REV_K] = {p->rev_k[0], p->rev_k[1], p->rev_k[2], p->rev_k[3], p->rev_kx[0], p->rev_kx[1], p->rev_kx[2], p->rev_kx[3], p->rev_kx[4]};
-        rev.process(pre, c.n, p->rev_on > 0.5f, (int)(p->rev_type + 0.5f), rk, c.k_ctl, p->rev_freeze > 0.5f);
+        rev.process(pre, c.n, p->rev_on > 0.5f, (int)(p->rev_type + 0.5f), rk, c.k_ctl);
     }
     lv_rev.run(pre, c.n, p->rev_lvl, c.k_ctl, c.inv);
 }
@@ -490,7 +490,7 @@ void run_inst(int inst, const Ctx &c)
     case 5: X->mod[i - 4].process(pre, c.n, on, tidx(x.type, fxt::MOD_TYPES), x.k, c.k_ctl); X->lvl[i].run(pre, c.n, x.k[15], c.k_ctl, c.inv); break;
     case 6: X->dly[i - 6].process(pre, c.n, on, tidx(x.type, fxt::DLY_TYPES), x.k[4], x.k, c.k_ctl, x.k[6]); X->lvl[i].run(pre, c.n, x.k[15], c.k_ctl, c.inv); break;
     case 8: wah.run(pre, c.n, x, c.k_ctl, c.inv); break;   /* v60e */
-    default: X->rev[0].process(pre, c.n, on, tidx(x.type, fxt::REV_TYPES), x.k, c.k_ctl, c.p->rev_freeze > 0.5f); X->lvl[i].run(pre, c.n, x.k[15], c.k_ctl, c.inv); break;
+    default: X->rev[0].process(pre, c.n, on, tidx(x.type, fxt::REV_TYPES), x.k, c.k_ctl); X->lvl[i].run(pre, c.n, x.k[15], c.k_ctl, c.inv); break;
     }
 }
 fxt::Delay *dly_of(int inst) { return inst == 6 ? &dly : &X->dly[inst - DSP_X0 - 6]; }

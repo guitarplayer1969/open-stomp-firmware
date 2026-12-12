@@ -1128,18 +1128,6 @@ if "command" in sym and "accept_upload" in sym:
     wr(sym["rem_fs"], 2); fsi(0, 0, 0, 5000); u_on = rb("tun_on")
     wr(sym["rem_fs"], 1); fsi(0, 0, 0, 5010); u_off = rb("tun_on")
     check("app: tuner: USB 'ui fsboth' opens it, 'ui fsr' leaves", u_on == 1 and u_off == 0, f"{u_on} {u_off}")
-    # b93: Reverb Freeze (job 20): on a tap job (no long press on that side): on while held, off on release; as the long-press job
-    # (hold job 21): the tap's job on a short press (nothing frozen), frozen once held, off on release
-    wf(sym["s_fs_mode"], 2.0); wf(sym["s_fs_pt"], 1.0); wf(sym["s_fs_l"], 20.0); wf(sym["s_fs_hl"], 0.0)
-    fsi(1, 0, 1, 90000); z1 = rb("fs_fz"); fsi(0, 0, 1, 90500); z2 = rb("fs_fz"); fsi(0, 0, 0, 90600); z3 = rb("fs_fz")
-    wf(sym["s_fs_l"], 2.0); wf(sym["s_fs_hl"], 21.0)
-    gZ = fl(sym["gate_on"])
-    fsi(1, 0, 1, 91000); fsi(0, 0, 1, 91050); fsi(0, 0, 0, 91100); y1 = rb("fs_fz"); gZ1 = fl(sym["gate_on"])      # a short press: the tap's job
-    fsi(1, 0, 1, 92000); fsi(0, 0, 1, 92800); y2 = rb("fs_fz"); fsi(0, 0, 0, 92900); y3 = rb("fs_fz")
-    check("app (b93): Reverb Freeze footswitch: as a tap job, on while held; as the long-press job, a short press does the tap's job, "
-          "held freezes, let go thaws", (z1, z2, z3) == (-1, 0, -1) and y1 == -1 and gZ1 == 1.0 - gZ and y2 == 0 and y3 == -1,
-          f"{(z1, z2, z3)} {y1} {gZ} {gZ1} {y2} {y3}")
-    wf(sym["s_fs_hl"], 0.0)
     # long press (custom): Stomp mode, left: Gate on / off on a tap, Drive on / off on a long press
     md_ = rb_f("s_fs_mode"); wf(sym["s_fs_mode"], 2.0); wf(sym["s_fs_l"], 2.0); wf(sym["s_fs_hl"], 4.0); wf(sym["s_fs_pt"], 1.0)
     gA, dA = fl(sym["gate_on"]), fl(sym["drive_on"])

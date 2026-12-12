@@ -495,7 +495,6 @@ struct Room {                                               /* the v13 Freeverb 
     static constexpr int NC = 8, NA = 4;
     DL c[NC], a[NA];
     float store[NC] = {0}, fb = 0.84f, damp = 0.2f;
-    bool fz = false;                                        /* b93: Freeze: hold */
     osfx::HighPass hp;
     void init(float *&m, float fs)
     {
@@ -506,8 +505,8 @@ struct Room {                                               /* the v13 Freeverb 
     }
     void run(const float *in, float *out, int n, const float *k, float kc)   /* decay, tone */
     {
-        fb += ((fz ? 0.997f : 0.70f + 0.28f * clampf(k[0], 0.0f, 1.0f)) - fb) * kc;
-        damp += ((fz ? 0.02f : (1.0f - clampf(k[1], 0.0f, 1.0f)) * 0.45f) - damp) * kc;
+        fb += (0.70f + 0.28f * clampf(k[0], 0.0f, 1.0f) - fb) * kc;
+        damp += ((1.0f - clampf(k[1], 0.0f, 1.0f)) * 0.45f - damp) * kc;
         float d1 = 1.0f - damp;
         for (int i = 0; i < n; i++) {
             float x = hp.tick(in[i]) * 0.015f, acc = 0;
@@ -533,7 +532,7 @@ struct Hall {                                               /* 8-line FDN: diffu
     float lpz[N] = {0}, g[N] = {0}, rt = -1, c_damp = 0.3f, fs = 48000.0f;
     Lfo m1, m2;
     int len[N] = {0};
-    bool cloud = false, fz = false;                         /* fz (b93): Freeze: a very long decay, the damping open */
+    bool cloud = false;
     float hi = 0, ho = 0;                                   /* Cloud's low end: high-pass states, input and output */
     void init(float *&m, float f, bool cl = false)
     {
@@ -550,11 +549,11 @@ struct Hall {                                               /* 8-line FDN: diffu
      * diffusion, mod: long cascaded diffusion in front of and inside the tank, 1.5 .. 30 s */
     void run(const float *in, float *out, int n, const float *k, float kc)
     {
-        float t60 = fz ? 600.0f : cloud ? 1.5f * osm::pow10(1.3f * clampf(k[0], 0.0f, 1.0f)) : 0.8f * osm::pow10(1.398f * clampf(k[0], 0.0f, 1.0f));
+        float t60 = cloud ? 1.5f * osm::pow10(1.3f * clampf(k[0], 0.0f, 1.0f)) : 0.8f * osm::pow10(1.398f * clampf(k[0], 0.0f, 1.0f));
         if (rt < 0) rt = t60;
         rt += (t60 - rt) * kc;
         for (int i = 0; i < N; i++) g[i] = osm::exp2(-3.0f * 3.321928f * (float)len[i] / (rt * fs));   /* 10^(-3 L / (T fs)) */
-        float cd = onepole(fz ? 16000.0f : 1500.0f * osm::exp2(3.0f * clampf(k[2], 0.0f, 1.0f)), fs);
+        float cd = onepole(1500.0f * osm::exp2(3.0f * clampf(k[2], 0.0f, 1.0f)), fs);
         c_damp += (cd - c_damp) * kc;
         int pd = (int)(clampf(k[1], 0.0f, 99.0f) * 0.001f * fs) + 1;
         float df_ = cloud ? 0.40f + 0.45f * clampf(k[5], 0.0f, 1.0f) : 0.7f, dg2 = cloud ? df_ : 0.6f;   /* Cloud: 0.40 .. 0.85: the high end smears an onset over ~half a second (bloom) */
@@ -594,7 +593,7 @@ struct Plate {                                              /* Dattorro's plate;
     float bw = 0, dl = 0, dr = 0, lend = 0, rend = 0, ppos = 0, shz = 0, fs = 48000.0f;
     float dec = 0.5f, damp = 0.3f;
     Lfo mo;
-    bool shimmer = false, fz = false;                       /* fz (b93): Freeze */
+    bool shimmer = false;
     void init(float *&m, float f, bool shim)
     {
         fs = f; shimmer = shim;
@@ -614,10 +613,10 @@ struct Plate {                                              /* Dattorro's plate;
     }
     void run(const float *in, float *out, int n, const float *k, float kc)  /* plate: decay, pre, tone; shimmer: decay, amount, tone */
     {
-        float tdec = fz ? (shimmer ? 0.998f - 0.013f * clampf(k[1], 0.0f, 1.0f) : 0.9995f) : shimmer ? 0.3f + 0.55f * clampf(k[0], 0.0f, 1.0f) : 0.3f + 0.67f * clampf(k[0], 0.0f, 1.0f);
+        float tdec = shimmer ? 0.3f + 0.55f * clampf(k[0], 0.0f, 1.0f) : 0.3f + 0.67f * clampf(k[0], 0.0f, 1.0f);
         float tone = clampf(k[2], 0.0f, 1.0f), shim = shimmer ? 0.55f * clampf(k[1], 0.0f, 1.0f) : 0.0f;
         dec += (tdec - dec) * kc;
-        damp += ((fz ? 0.0005f : (1.0f - tone) * 0.7f + 0.0005f) - damp) * kc;
+        damp += ((1.0f - tone) * 0.7f + 0.0005f - damp) * kc;
         int pd = shimmer ? 1 : (int)(clampf(k[1], 0.0f, 99.0f) * 0.001f * fs) + 1;
         mo.block(1.0f, n, fs);
         const float e = 16.0f * S48;
@@ -665,7 +664,6 @@ struct Spring {                                             /* chirp allpasses i
     DL l1, l2;
     float lp1 = 0, lp2 = 0, hpz = 0, fs = 48000.0f;
     Lfo drip;
-    bool fz = false;                                        /* fz (b93): Freeze */
     void init(float *&m, float f)
     {
         fs = f; ci = 0; lp1 = lp2 = hpz = 0;
@@ -677,7 +675,7 @@ struct Spring {                                             /* chirp allpasses i
     void run(const float *in, float *out, int n, const float *k, float kc)   /* decay, tone */
     {
         (void)kc;
-        float g = fz ? 0.995f : 0.55f + 0.4f * clampf(k[0], 0.0f, 1.0f), c = onepole(fz ? 12000.0f : 1800.0f * osm::exp2(2.0f * clampf(k[1], 0.0f, 1.0f)), fs);
+        float g = 0.55f + 0.4f * clampf(k[0], 0.0f, 1.0f), c = onepole(1800.0f * osm::exp2(2.0f * clampf(k[1], 0.0f, 1.0f)), fs);
         float ch = onepole(120.0f, fs);
         drip.block(0.35f, n, fs);
         for (int i = 0; i < n; i++) {
@@ -709,8 +707,6 @@ struct Rev {
     Room room; Hall hall; Plate plate; Spring spring;
     float in[64], wet[64];
     float cs[4] = {0, 0, 0, 0};                             /* the wet signal's Low cut / High cut: two one-poles each way */
-    float fenv = 0, fref = 0, fg = 1;                       /* b95: Freeze keeps the level it engaged at: the wet's level (slow), its value at the freeze, the gain */
-    bool flat = false, fprev = false;                       /* (the level is being held; Freeze was on last block) */
     /* (at start-up, outside the audio interrupt: the whole arena at once) */
     void init(float *m, float f) { arena = m; fs = f; type = -1; amt = 0; send = mix = 0; idle = 0; clr = -1; for (int i = 0; i < ARENA; i++) m[i] = 0.0f; }
     int used = 0;                                           /* arena floats the current type uses */
@@ -730,7 +726,7 @@ struct Rev {
     {
         type = t; idle = 0;
         for (int i = 0; i < REV_K; i++) kk[i] = kn[i];
-        cs[0] = cs[1] = cs[2] = cs[3] = 0.0f; fenv = fref = 0.0f; fg = 1.0f; flat = fprev = false;
+        cs[0] = cs[1] = cs[2] = cs[3] = 0.0f;
         float *m = arena;
         switch (t) {
         case REV_HALL: hall.init(m, fs); break;
@@ -743,10 +739,9 @@ struct Rev {
         used = (int)(m - arena);
     }
     /* on: feed it (off: the tail rings out); kn: the type's knobs, the last one its mix */
-    __attribute__((optimize("Os"))) void process(float *x, int n, bool on, int t, const float *kn, float k, bool frz = false)
+    __attribute__((optimize("Os"))) void process(float *x, int n, bool on, int t, const float *kn, float k)
     {
         if (t < 0 || t >= REV_TYPES) t = REV_ROOM;
-        room.fz = hall.fz = plate.fz = spring.fz = frz;     /* b93: Freeze: the input closes (below) and each tank holds */
         if (type < 0) reset(t, kn);                         /* (the arena is zero from init) */
         if (clearing()) { send = mix = amt = 0.0f; return; }
         if (t == type) for (int i = 0; i < REV_K; i++) kk[i] += (kn[i] - kk[i]) * k;   /* (fading out: frozen) */
@@ -754,7 +749,7 @@ struct Rev {
         int nk = type == REV_ROOM || type == REV_SPRING ? 2 : 3;   /* the mix knob's index */
         float target = t == type ? 1.0f : 0.0f, step = (float)n / (0.010f * fs);
         float a0 = amt, a1 = amt < target ? (amt + step > target ? target : amt + step) : (amt - step < target ? target : amt - step);
-        float s0 = send, s1 = send + ((on && !frz ? 1.0f : 0.0f) - send) * k;
+        float s0 = send, s1 = send + ((on ? 1.0f : 0.0f) - send) * k;
         if (s1 < 1e-6f) s1 = 0.0f;
         float m0 = mix, m1 = mix + (clampf(kv[nk], 0.0f, 1.0f) - mix) * k;
         send = s1; mix = m1; amt = a1;
@@ -778,21 +773,10 @@ struct Rev {
             float c = onepole(hi, fs);
             for (int i = 0; i < n; i++) { cs[2] += c * (wet[i] - cs[2]); cs[3] += c * (cs[2] - cs[3]); wet[i] = cs[3]; }
         }
-        float ea = 0;                                       /* b95: Freeze holds the level it engaged at (a tank with the loss taken out still fills) */
-        for (int i = 0; i < n; i++) ea += wet[i] < 0 ? -wet[i] : wet[i];
-        if (frz && !fprev) { fref = fenv; flat = fref > 1e-4f; }
-        fprev = frz;
-        fenv += (ea * inv - fenv) * (0.0133f * (float)n * (1.0f / 32.0f));
-        float g0 = fg, g1 = 1.0f;
-        if (flat) {
-            g1 = fenv > fref ? fref / fenv : 1.0f;
-            if (!frz && fenv <= fref) flat = false;         /* (let go: back to 1 as the tail falls to that level) */
-        }
-        fg = g1;
         float peak = 0;
         for (int i = 0; i < n; i++) {
             float f = (float)(i + 1) * inv;
-            x[i] += wet[i] * (m0 + (m1 - m0) * f) * (a0 + (a1 - a0) * f) * (g0 + (g1 - g0) * f);
+            x[i] += wet[i] * (m0 + (m1 - m0) * f) * (a0 + (a1 - a0) * f);
             float a = wet[i] < 0 ? -wet[i] : wet[i];
             peak = a > peak ? a : peak;
         }

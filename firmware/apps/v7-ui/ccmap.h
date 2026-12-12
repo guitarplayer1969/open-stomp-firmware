@@ -17,7 +17,7 @@ static int nccg, nccp, nccp_saved;
 
 /* targets: t < NKEYS: keys[t]; then skeys (a few: the global EQ, the drums, the loop level); then cc_xt */
 static const struct { const char *key; volatile float *v; } cc_xt[] = {
-    {"volume", &cc_vol}, {"drums", &s_dr_run}, {"looper", &s_loop_on}, {"freeze", &cc_freeze},
+    {"volume", &cc_vol}, {"drums", &s_dr_run}, {"looper", &s_loop_on},
 };
 #define CC_NT ((int)(NKEYS + NSKEYS + sizeof cc_xt / sizeof cc_xt[0]))
 static const char *cc_tname(int t)
@@ -61,7 +61,7 @@ static int cc_kind(int t)
 {
     volatile float *v = cc_tptr(t);
     for (unsigned b = 0; b < NBLOCKS; b++) if (blocks[b].on == v) return CK_SW;
-    if (v == &geq_on || v == &s_dr_run || v == &s_loop_on || v == &s_dr_tap || v == &cc_freeze) return CK_SW;
+    if (v == &geq_on || v == &s_dr_run || v == &s_loop_on || v == &s_dr_tap) return CK_SW;
     static const char *const ints[] = {"eq_type", "mod_type", "delay_type", "delay_note", "rev_type", "od_type",
                                        "vibe_mode", "rot_speed", "env_mode", "dr_pat", "dr_bpm"};
     for (unsigned i = 0; i < sizeof ints / sizeof ints[0]; i++) if (keyeq(cc_tname(t), ints[i])) return CK_INT;
