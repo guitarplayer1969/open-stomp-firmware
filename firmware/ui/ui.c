@@ -880,7 +880,18 @@ static void tile_info2(int b, char *o, int w)              /* v58: a big tile's 
     char v[36], t[48], *q = put(t, p->name);
     *q++ = ' ';
     fmt_value(v, p, *p->v);
-    put(q, v);
+    q = put(q, v);
+    for (int j = 2; j < NP(b) && p->name[0] == 'T'; j++) {     /* a delay: the Tap note too (1/8 dot, 1/8 trip) */
+        const struct ui_param *n = &PRM(b)[j];
+        if (n->name[0] != 'T' || n->name[1] != 'a') continue;
+        char l[24];
+        fmt_value(l, n, *n->v);
+        int d = l[0] == 'D';                               /* "Dotted 1/8" -> "1/8 dot" */
+        q = put(q, "  ");
+        for (const char *c = l + (d ? 7 : 0); *c && !(*c == ' ' && c[1] == 't'); c++) *q++ = *c;
+        put(q, d ? " dot" : l[3] == ' ' ? " trip" : "");
+        break;
+    }
     fit(o, t, F_SMALL, w - 14);
 }
 static void draw_add_tile(int which)                      /* v59b: small: "+" before / after the chain (empty: one) */
@@ -1511,6 +1522,31 @@ static void page_clamp(void)                               /* a block page with 
     int r = rows(page);
     if (sel >= r) { sel = r > 0 ? r - 1 : 0; editing = 0; need_full = 1; }
 }
+static int splash_ticks;                                   /* a tap's tempo, big, for ~2 s (50 ms ticks) */
+static char splash_bpm[8], splash_note[24], splash_ms[12];
+static void draw_splash(void)
+{
+    int w = 260, h = 8 + F_HUGE->height + 4 + F_TITLE->height + 4 + F_BODY->height + 8, x = (LCD_W - w) / 2, y = (LCD_H - h) / 2;
+    rbox(x, y, w, h, 12, ACCENT, BG);
+    rbox(x + 2, y + 2, w - 4, h - 4, 10, PANEL, ACCENT);
+    int ty = y + 8;
+    text(LCD_W / 2 - lcd_text_width(splash_bpm, F_HUGE) / 2, ty, splash_bpm, TEXT, PANEL, F_HUGE);
+    ty += F_HUGE->height + 4;
+    char t[40], *o = put(t, "BPM");
+    if (*splash_note) { o = put(o, "  -  "); put(o, splash_note); }
+    text(LCD_W / 2 - lcd_text_width(t, F_TITLE) / 2, ty, t, ACCENT, PANEL, F_TITLE);
+    ty += F_TITLE->height + 4;
+    text(LCD_W / 2 - lcd_text_width(splash_ms, F_BODY) / 2, ty, splash_ms, DIM, PANEL, F_BODY);
+}
+void ui_tempo(unsigned bpm, const char *note, unsigned ms)
+{
+    put_u(splash_bpm, bpm);
+    put(splash_note, note);
+    put(put_u(splash_ms, ms), " ms");
+    if (suspended) return;
+    splash_ticks = 40;
+    draw_splash();
+}
 static void draw_all(void)
 {
     page_clamp();
@@ -1536,6 +1572,7 @@ static void draw_all(void)
         page_scrollbar();
     }
     draw_toast();
+    if (splash_ticks) draw_splash();
     need_full = 0;
 }
 
@@ -2154,6 +2191,7 @@ int ui_footswitch(int dir)
 void ui_refresh(void)
 {
     if (suspended) return;
+    if (splash_ticks) { if (--splash_ticks) return; need_full = 1; }   /* the tempo readout: nothing else draws over it */
     page_clamp();                                          /* (a type change from a preset / scene / CC) */
     if (msg_ticks && --msg_ticks == 0) {                   /* the message is over */
         if (page < 0 && (mode == 0 || mode == MODE_MOVE)) { draw_bar(); h_bar = bar_hash(); }

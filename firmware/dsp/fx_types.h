@@ -8,7 +8,8 @@
  *          3 Mod (chorused repeats), 4 Reverse (two crossfaded backwards read heads); up to 2 s, the line in SDRAM
  * Reverb   0 Room (the v13 Freeverb), 1 Hall (8-line feedback delay network, Hadamard mixing, two modulated
  *          lines), 2 Plate (Dattorro 1997, scaled to 48 kHz), 3 Spring (dispersive chirp allpasses into two
- *          feedback loops), 4 Shimmer (the plate with an octave-up pitch shifter in its tank)
+ *          feedback loops), 4 Shimmer (the plate with an octave-up pitch shifter in its tank), 5 Cloud (the hall
+ *          made ambient, BigSky Cloud-style: cascaded diffusion before and inside the tank, Low end, Diffusion, Mod)
  *
  * Each block's knobs arrive per type in natural units (kn[]), smoothed here per block. A type change fades the
  * effect out (10 ms), switches (states cleared; a delay keeps its line, a reverb starts empty), and fades back in.
@@ -113,7 +114,7 @@ struct Mod {
     float y[64];
 
     void init(float *mem, float f) { fs = f; r.init(mem, LEN); type = -1; amt = 0.0f; }
-    void reset(int t, const float *kn)
+    __attribute__((optimize("Os"))) void reset(int t, const float *kn)
     {
         type = t;
         r.clear();
@@ -289,7 +290,7 @@ inline void Mod::run(const float *x, int n)
 }
 
 /* ====================================== Delay ====================================== */
-enum { DLY_DIGITAL, DLY_ANALOG, DLY_TAPE, DLY_MOD, DLY_REVERSE, DLY_TYPES };
+enum { DLY_DIGITAL, DLY_ANALOG, DLY_TAPE, DLY_MOD, DLY_REVERSE, DLY_VINTAGE, DLY_TYPES };
 constexpr int DLY_K = 4;
 constexpr float DLY_MAX_MS = 2000.0f;
 
@@ -299,15 +300,15 @@ struct Delay {
     float fs = 48000.0f, amt = 0.0f, send = 0.0f, mix = 0.0f, fb = 0.0f, d = -1.0f, kk[DLY_K] = {0};
     int type = -1;
     Lfo l1, l2;
-    float lp = 0, hpz = 0, hpx = 0, ph = 0;
+    float lp = 0, hpz = 0, hpx = 0, ph = 0, held = 0;
     uint32_t quiet = 0;                                     /* v59h: samples off with the repeats below -100 dB */
 
     void init(float *mem, float f) { fs = f; r.init(mem, LEN); type = -1; amt = 0; send = mix = fb = 0; d = -1; quiet = 0; }
-    void reset(int t, const float *kn)
+    __attribute__((optimize("Os"))) void reset(int t, const float *kn)
     {
         type = t;
         for (int i = 0; i < DLY_K; i++) kk[i] = kn[i];
-        l1 = Lfo(); l2 = Lfo(); lp = hpz = hpx = 0; ph = 0;
+        l1 = Lfo(); l2 = Lfo(); lp = hpz = hpx = 0; ph = 0; held = 0;
     }
     /* on: feed it (off: the repeats ring out); ms: delay time; kn: feedback, mix, then the type's own */
     void process(float *x, int n, bool on, int t, float ms, const float *kn, float k)
@@ -332,7 +333,8 @@ struct Delay {
         const float kt = 1.0f / ((type == DLY_TAPE ? 0.6f : 0.25f) * fs);   /* time glides (tape: slower, pitchy) */
         float inv = 1.0f / (float)n;
         float c_lp = 1.0f, c_hp = onepole(70.0f, fs), wow = 0, flt = 0, gdrive = 1.0f;
-        if (type == DLY_ANALOG) { c_lp = onepole(700.0f * osm::exp2(3.1f * clampf(kk[2], 0.0f, 1.0f)), fs); l1.block(0.4f, n, fs); }
+        float amod = type == DLY_ANALOG ? clampf(kk[3], 0.0f, 1.0f) : 0.0f;   /* Analog's Mod: 0 = the original light wobble */
+        if (type == DLY_ANALOG) { c_lp = onepole(700.0f * osm::exp2(3.1f * clampf(kk[2], 0.0f, 1.0f)), fs); l1.block(0.4f + 0.6f * amod, n, fs); }
         if (type == DLY_TAPE) {
             float age = clampf(kk[3], 0.0f, 1.0f), w = clampf(kk[2], 0.0f, 1.0f);
             c_lp = onepole(7000.0f - 5000.0f * age, fs); gdrive = 1.0f + 2.0f * age;
@@ -341,13 +343,18 @@ struct Delay {
         }
         if (type == DLY_MOD) l1.block(clampf(kk[2], 0.05f, 5.0f), n, fs);
         float mdep = type == DLY_MOD ? 0.003f * fs * clampf(kk[3], 0.0f, 1.0f) : 0.0f;
+        /* Vintage digital: Grit = bit depth and sample rate of the repeats together (24 bit / 48 kHz .. 8 bit / ~8 kHz),
+         * Mod = chorus on the repeats (depth 0 .. 2 ms, rate 0.5 .. 1.5 Hz) */
+        float vg = type == DLY_VINTAGE ? clampf(kk[2], 0.0f, 1.0f) : 0.0f, vm = type == DLY_VINTAGE ? clampf(kk[3], 0.0f, 1.0f) : 0.0f;
+        float vsr = osm::exp2(-2.6f * vg), vq = osm::exp2(23.0f - 16.0f * vg), vc = onepole(0.42f * fs * vsr, fs);
+        if (type == DLY_VINTAGE) { mdep = 0.002f * fs * vm; l1.block(0.5f + vm, n, fs); }
         for (int i = 0; i < n; i++) {
             float f = (float)(i + 1) * inv, in = x[i] * (s0 + (s1 - s0) * f), g = f0 + (f1 - f0) * f;
             d += (td - d) * kt;
             float wet;
             switch (type) {
             case DLY_ANALOG: {
-                float e = r.read(d + 0.0004f * fs * (1.0f + l1.at(i)) + 1.0f);
+                float e = r.read(d + (0.0004f + 0.0026f * amod) * fs * (1.0f + l1.at(i)) + 1.0f);   /* 0.4 .. 3 ms */
                 lp += c_lp * (e - lp);
                 float hpo = lp - hpz; hpz += c_hp * hpo;        /* (a gentle high-pass keeps the loop clean) */
                 r.push(sat(in + g * hpo));
@@ -366,6 +373,19 @@ struct Delay {
                 float e = r.read(d + mdep * (1.0f + l1.at(i)) + 1.0f);
                 r.push(in + g * e);
                 wet = e;
+                break;
+            }
+            case DLY_VINTAGE: {
+                float e = r.read(d + mdep * (1.0f + l1.at(i)) + 1.0f);
+                lp += vc * (e - lp);                         /* (anti-alias before the lower rate) */
+                ph += vsr;
+                if (ph >= 1.0f) {                            /* sample and hold at the lower rate, quantized */
+                    ph -= 1.0f;
+                    float v = lp * vq;
+                    held = (float)(int)(v + (v >= 0.0f ? 0.5f : -0.5f)) / vq;
+                }
+                r.push(in + g * held);                       /* (the crushed repeats feed back: they degrade) */
+                wet = held;
                 break;
             }
             case DLY_REVERSE: {                              /* two heads reading backwards, crossfaded */
@@ -400,8 +420,8 @@ struct Delay {
 };
 
 /* ====================================== Reverb ====================================== */
-enum { REV_ROOM, REV_HALL, REV_PLATE, REV_SPRING, REV_SHIMMER, REV_TYPES };
-constexpr int REV_K = 4;
+enum { REV_ROOM, REV_HALL, REV_PLATE, REV_SPRING, REV_SHIMMER, REV_CLOUD, REV_TYPES };
+constexpr int REV_K = 9;      /* (Cloud's seven; the others use 3 or 4; then Low cut and High cut (Hz) on every type: 7, 8) */
 constexpr float S48 = 48000.0f / 29761.0f;                    /* Dattorro's lengths are for 29.761 kHz */
 inline int sc(int n) { return (int)((float)n * S48 + 0.5f); }
 
@@ -442,46 +462,61 @@ struct Room {                                               /* the v13 Freeverb 
 
 struct Hall {                                               /* 8-line FDN: diffusers, Hadamard feedback, damping */
     static constexpr int N = 8, MODX = 24;
-    DL pre, df[4], l[N];
+    DL pre, df[4], l[N], cd4[4], ia[2];                     /* cd4, ia: Cloud's cascaded and in-tank diffusers */
     float lpz[N] = {0}, g[N] = {0}, rt = -1, c_damp = 0.3f, fs = 48000.0f;
     Lfo m1, m2;
     int len[N] = {0};
-    void init(float *&m, float f)
+    bool cloud = false;
+    float hi = 0, ho = 0;                                   /* Cloud's low end: high-pass states, input and output */
+    void init(float *&m, float f, bool cl = false)
     {
         static const int L[N] = {1601, 1867, 2053, 2251, 2399, 2617, 2789, 3011}, D[4] = {229, 173, 613, 449};
-        fs = f;
+        static const int C[4] = {1031, 1327, 1777, 2269}, I[2] = {337, 491};
+        fs = f; cloud = cl; hi = ho = 0;
         pre.init(m, 4800);
         for (int i = 0; i < 4; i++) df[i].init(m, D[i]);
         for (int i = 0; i < N; i++) { l[i].init(m, L[i] + MODX); len[i] = L[i]; lpz[i] = 0; }
+        if (cl) { for (int i = 0; i < 4; i++) cd4[i].init(m, C[i]); ia[0].init(m, I[0]); ia[1].init(m, I[1]); }
         rt = -1; m1 = Lfo(); m2 = Lfo(); m2.ph = 0.37f;
     }
-    void run(const float *in, float *out, int n, const float *k, float kc)   /* decay, pre-delay ms, tone */
+    /* hall: decay, pre-delay ms, tone, (mix). Cloud (BigSky-style): decay, pre-delay ms, tone, (mix), low end,
+     * diffusion, mod: long cascaded diffusion in front of and inside the tank, 1.5 .. 30 s */
+    void run(const float *in, float *out, int n, const float *k, float kc)
     {
-        float t60 = 0.8f * osm::pow10(clampf(k[0], 0.0f, 1.0f));               /* 0.8 .. 8 s */
+        float t60 = cloud ? 1.5f * osm::pow10(1.3f * clampf(k[0], 0.0f, 1.0f)) : 0.8f * osm::pow10(1.398f * clampf(k[0], 0.0f, 1.0f));
         if (rt < 0) rt = t60;
         rt += (t60 - rt) * kc;
         for (int i = 0; i < N; i++) g[i] = osm::exp2(-3.0f * 3.321928f * (float)len[i] / (rt * fs));   /* 10^(-3 L / (T fs)) */
         float cd = onepole(1500.0f * osm::exp2(3.0f * clampf(k[2], 0.0f, 1.0f)), fs);
         c_damp += (cd - c_damp) * kc;
         int pd = (int)(clampf(k[1], 0.0f, 99.0f) * 0.001f * fs) + 1;
-        m1.block(0.6f, n, fs); m2.block(0.83f, n, fs);
+        float df_ = cloud ? 0.78f * clampf(k[5], 0.0f, 1.0f) : 0.7f, dg2 = cloud ? 0.75f * df_ : 0.6f;
+        float me = cloud ? 1.0f + 21.0f * clampf(k[6], 0.0f, 1.0f) : 8.0f;
+        float hc = cloud ? onepole(500.0f * osm::exp2(-4.6f * clampf(k[4], 0.0f, 1.0f)), fs) : 0.0f;   /* 500 .. 20 Hz */
+        m1.block(cloud ? 0.31f : 0.6f, n, fs); m2.block(cloud ? 0.47f : 0.83f, n, fs);
         for (int i = 0; i < n; i++) {
             pre.in(in[i]);
             float x = pre.tap(pd) * 0.35f;
-            x = ap(df[0], x, 0.7f); x = ap(df[1], x, 0.7f); x = ap(df[2], x, 0.6f); x = ap(df[3], x, 0.6f);
-            float o[N];
+            if (cloud) { hi += hc * (x - hi); x -= hi; }
+            x = ap(df[0], x, df_); x = ap(df[1], x, df_); x = ap(df[2], x, dg2); x = ap(df[3], x, dg2);
+            if (cloud) for (int j = 0; j < 4; j++) x = ap(cd4[j], x, dg2);
+            float o[N], s1 = me * m1.at(i), s2 = me * m2.at(i);
             for (int j = 0; j < N; j++) {
-                float r = j == 0 ? l[j].tapf((float)len[j] + 8.0f * m1.at(i)) : j == 5 ? l[j].tapf((float)len[j] + 8.0f * m2.at(i))
-                                 : l[j].tap(len[j]);
+                float r = j == 0 ? l[j].tapf((float)len[j] + s1) : j == 5 ? l[j].tapf((float)len[j] + s2)
+                        : cloud && j == 2 ? l[j].tapf((float)len[j] - s1) : cloud && j == 7 ? l[j].tapf((float)len[j] - s2)
+                        : l[j].tap(len[j]);
                 lpz[j] += c_damp * (r - lpz[j]);
                 o[j] = lpz[j] * g[j];
             }
+            if (cloud) { o[1] = ap(ia[0], o[1], 0.5f * df_); o[6] = ap(ia[1], o[6], 0.5f * df_); }
             /* Hadamard 8 (three butterfly stages), / sqrt(8) */
             for (int s = 1; s < N; s <<= 1)
                 for (int j = 0; j < N; j += 2 * s)
                     for (int q = j; q < j + s; q++) { float a = o[q], b = o[q + s]; o[q] = a + b; o[q + s] = a - b; }
             for (int j = 0; j < N; j++) l[j].in(x + o[j] * 0.35355339f);
-            out[i] = (lpz[0] - lpz[1] + lpz[2] - lpz[3] + lpz[4] - lpz[5] + lpz[6] - lpz[7]) * 0.45f;
+            float y = (lpz[0] - lpz[1] + lpz[2] - lpz[3] + lpz[4] - lpz[5] + lpz[6] - lpz[7]) * (cloud ? 0.36f : 0.45f);
+            if (cloud) { ho += hc * (y - ho); y -= ho; }
+            out[i] = y;
         }
     }
 };
@@ -605,6 +640,7 @@ struct Rev {
     int type = -1, idle = 0, clr = -1;                     /* clr >= 0: clearing the arena before starting type */
     Room room; Hall hall; Plate plate; Spring spring;
     float in[64], wet[64];
+    float cs[4] = {0, 0, 0, 0};                             /* the wet signal's Low cut / High cut: two one-poles each way */
     /* (at start-up, outside the audio interrupt: the whole arena at once) */
     void init(float *m, float f) { arena = m; fs = f; type = -1; amt = 0; send = mix = 0; idle = 0; clr = -1; for (int i = 0; i < ARENA; i++) m[i] = 0.0f; }
     int used = 0;                                           /* arena floats the current type uses */
@@ -620,16 +656,18 @@ struct Rev {
         if (clr < 0) reset(type, kk);
         return true;
     }
-    void reset(int t, const float *kn)                     /* start type t on a zero arena */
+    __attribute__((optimize("Os"))) void reset(int t, const float *kn)                     /* start type t on a zero arena */
     {
         type = t; idle = 0;
         for (int i = 0; i < REV_K; i++) kk[i] = kn[i];
+        cs[0] = cs[1] = cs[2] = cs[3] = 0.0f;
         float *m = arena;
         switch (t) {
         case REV_HALL: hall.init(m, fs); break;
         case REV_PLATE: plate.init(m, fs, false); break;
         case REV_SPRING: spring.init(m, fs); break;
         case REV_SHIMMER: plate.init(m, fs, true); break;
+        case REV_CLOUD: hall.init(m, fs, true); break;
         default: room.init(m, fs);
         }
         used = (int)(m - arena);
@@ -655,10 +693,19 @@ struct Rev {
         float inv = 1.0f / (float)n;
         for (int i = 0; i < n; i++) in[i] = x[i] * (s0 + (s1 - s0) * (float)(i + 1) * inv);
         switch (type) {
-        case REV_HALL: hall.run(in, wet, n, kk, k); break;
+        case REV_HALL: case REV_CLOUD: hall.run(in, wet, n, kk, k); break;
         case REV_PLATE: case REV_SHIMMER: plate.run(in, wet, n, kk, k); break;
         case REV_SPRING: spring.run(in, wet, n, kk, k); break;
         default: room.run(in, wet, n, kv, k);                /* (it glides its own controls) */
+        }
+        float lo = kk[7], hi = kk[8];                       /* Low cut / High cut on the wet (12 dB/oct; Off at 20 Hz / 20 kHz) */
+        if (lo > 21.0f && lo <= 1000.0f) {
+            float c = onepole(lo, fs);
+            for (int i = 0; i < n; i++) { cs[0] += c * (wet[i] - cs[0]); float y = wet[i] - cs[0]; cs[1] += c * (y - cs[1]); wet[i] = y - cs[1]; }
+        }
+        if (hi >= 1000.0f && hi < 19900.0f) {
+            float c = onepole(hi, fs);
+            for (int i = 0; i < n; i++) { cs[2] += c * (wet[i] - cs[2]); cs[3] += c * (cs[2] - cs[3]); wet[i] = cs[3]; }
         }
         float peak = 0;
         for (int i = 0; i < n; i++) {

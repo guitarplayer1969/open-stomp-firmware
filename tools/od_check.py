@@ -27,9 +27,13 @@ TYPES = {1: ("Red Comp", ["Output", "Sensitivity"]), 2: ("RS Comp", ["Sustain", 
          3: ("Yellow Dist", ["Output", "Distortion"]), 4: ("Boost RC", ["Gain", "Volume", "Bass", "Treble"]),
          5: ("Boost AC", ["Gain", "Volume", "Bass", "Treble"]), 6: ("Red Drive", ["Drive", "Tone", "Level"]),
          7: ("Cruncher", ["Volume", "Tone", "Gain"]), 8: ("Face Fuzz", ["Gain", "Tone", "Output"]),
-         9: ("ST Drive", ["Volume", "Gain", "Filter"]), 0: ("Drive (original)", ["Gain", "Tone", "Blend"])}
-LEVEL_KNOB = {1: 0, 2: 1, 3: 0, 4: 1, 5: 1, 6: 2, 7: 0, 8: 2, 9: 0}
-TONE_KNOB = {6: 1, 7: 1, 8: 1, 9: 2}
+         9: ("ST Drive", ["Volume", "Gain", "Filter"]), 10: ("DS1", ["Gain", "Tone", "Volume"]),
+         11: ("TS9", ["Drive", "Tone", "Level"]), 12: ("BD2", ["Level", "Tone", "Gain"]),
+         13: ("Klone", ["Volume", "Drive", "Tone"]), 14: ("Ratt2", ["Dist", "Filter", "Volume"]),
+         15: ("Muff", ["Volume", "Tone", "Sustain"]), 16: ("Boost", ["Gain boost", "Volume"]),
+         17: ("Timmy", ["Volume", "Gain", "Bass", "Treble"]), 0: ("Drive (original)", ["Gain", "Tone", "Blend"])}
+LEVEL_KNOB = {1: 0, 2: 1, 3: 0, 4: 1, 5: 1, 6: 2, 7: 0, 8: 2, 9: 0, 10: 2, 11: 2, 12: 0, 13: 0, 14: 2, 15: 0, 16: 1, 17: 0}
+TONE_KNOB = {6: 1, 7: 1, 8: 1, 9: 2, 10: 1, 11: 1, 12: 1, 13: 2, 14: 1, 15: 1, 17: 3}
 
 
 def write(path, x):
@@ -129,7 +133,7 @@ def aliasing(y, f0):
 
 
 OD_FX = ROOT / "firmware/dsp/od_fx.h"
-GAIN_KNOB = {3: 1, 6: 0, 7: 2, 8: 0, 9: 1}                # distortion types: which knob is the gain
+GAIN_KNOB = {3: 1, 6: 0, 7: 2, 8: 0, 9: 1, 10: 0, 11: 0, 12: 2, 13: 1, 14: 0, 15: 2, 17: 1}                # distortion types: which knob is the gain
 CAL_POINTS = [0.0, 0.25, 0.5, 0.75, 1.0]
 
 
@@ -139,7 +143,7 @@ def read_table():
     m = re.search(r"constexpr float GAIN_COMP\[T_COUNT\]\[5\] = \{(.*?)\};", src, re.S)
     rows = re.findall(r"\{([^{}]*)\}", m.group(1))
     tab = [[float(v.strip().rstrip("f")) for v in r.split(",") if v.strip()] or [0.0] * 5 for r in rows]
-    tab += [[0.0] * 5] * (10 - len(tab))
+    tab += [[0.0] * 5] * (18 - len(tab))
     return src, m, [r + [0.0] * (5 - len(r)) for r in tab]
 
 
@@ -153,7 +157,7 @@ def calibrate(di, base, ref_db):
             tab[t][j] -= rms_db(y) - ref_db                # what is still off, taken out
         print(f"  {TYPES[t][0]:12s} " + " ".join(f"{v:+.1f}" for v in tab[t]))
     body = "\n".join(f"    /* {TYPES[t][0] if t else 'Drive (not used)'} */ " +
-                     "{" + ", ".join(f"{v:.2f}f" for v in tab[t]) + "}," for t in range(10))
+                     "{" + ", ".join(f"{v:.2f}f" for v in tab[t]) + "}," for t in range(18))
     OD_FX.write_text(src[:m.start()] + "constexpr float GAIN_COMP[T_COUNT][5] = {\n" + body + "\n};" + src[m.end():])
     print(f"wrote {OD_FX}; rebuild the harness (make -C firmware/harness) and run again until the changes are small")
 

@@ -231,7 +231,7 @@ Wah wah;
 
 } // namespace
 
-extern "C" void dsp_init(float fs)
+extern "C" __attribute__((optimize("Os"))) void dsp_init(float fs)
 {
     fs_ = fs;
     dc.Init(fs);
@@ -444,7 +444,10 @@ void st_delay(const Ctx &c)
 void st_rev(const Ctx &c)
 {
     const dsp_params *p = c.p;
-    rev.process(pre, c.n, p->rev_on > 0.5f, (int)(p->rev_type + 0.5f), p->rev_k, c.k_ctl);
+    {
+        float rk[fxt::REV_K] = {p->rev_k[0], p->rev_k[1], p->rev_k[2], p->rev_k[3], p->rev_kx[0], p->rev_kx[1], p->rev_kx[2], p->rev_kx[3], p->rev_kx[4]};
+        rev.process(pre, c.n, p->rev_on > 0.5f, (int)(p->rev_type + 0.5f), rk, c.k_ctl);
+    }
 }
 
 void (*const stage[DSP_BLOCKS])(const Ctx &) = {st_gate, st_drive, st_amp, st_cab, st_eq, st_mod, st_delay, st_rev};

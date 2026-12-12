@@ -125,7 +125,7 @@ double nsdf48(const float *x, int L)
  * Returns the lag (0: none in range) and its value in *val. A wide search (rad > 3) first steps through the range
  * rad / 4 lags at a time: around its peak the NSDF of the low-passed fundamental is a smooth lobe ~a period wide,
  * so a parabola through the best step and its neighbours lands within a lag or so; then +-1 from there. */
-double fine_peak(const float *x, double at, int rad, double *val)
+__attribute__((optimize("Os"))) double fine_peak(const float *x, double at, int rad, double *val)
 {
     int lmax = nwin - OVERLAP;
     if (rad > 3) {
@@ -223,7 +223,7 @@ uint32_t attack_w;                         /* w48 at the last attack: until the 
                                               ATTACK_SKIP after it (the attack and the fine low-pass's ringing on it
                                               would pull the pitch for ~100 ms) */
 constexpr uint32_t ATTACK_SKIP = 1200;     /* 25 ms */
-bool analyse(float *hz, float *clarity, float *level_db)
+__attribute__((optimize("Os"))) bool analyse(float *hz, float *clarity, float *level_db)
 {
     uint32_t w = w48, v = w12;
     *hz = 0; *clarity = 0; *level_db = -120;
@@ -366,7 +366,7 @@ extern "C" int tuner_estimate(float *hz, float *clarity, float *level_db)
     return analyse(hz, clarity, level_db) ? 1 : 0;
 }
 
-extern "C" int tuner_poll(float a4, struct tuner_reading *r)
+extern "C" __attribute__((optimize("Os"))) int tuner_poll(float a4, struct tuner_reading *r)
 {
     uint32_t w = w48;
     if (w - w_start < (uint32_t)(N48 + WARM)) {            /* starting: nothing to show yet */

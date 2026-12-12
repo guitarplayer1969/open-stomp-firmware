@@ -37,7 +37,7 @@ static float sig(int i)
 }
 
 enum Kind { MOD, DLY, REV };
-struct Spec { Kind kind; int type; const char *name; int nk; float lo[5], hi[5], mid[5]; };
+struct Spec { Kind kind; int type; const char *name; int nk; float lo[7], hi[7], mid[7]; };
 static const Spec specs[] = {
     {MOD, 0, "Chorus", 3, {0.1f, 0, 0}, {5, 1, 1}, {0.8f, 0.5f, 0.5f}},
     {MOD, 1, "Vibrato", 2, {0.2f, 0}, {10, 1}, {4, 0.4f}},
@@ -49,15 +49,17 @@ static const Spec specs[] = {
     {MOD, 7, "Env filter", 5, {0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, {0.6f, 0.7f, 0.5f, 0, 1}},
     {MOD, 8, "Detune", 2, {0, 0}, {30, 1}, {10, 0.5f}},
     {DLY, 0, "Digital", 2, {0, 0}, {0.9f, 1}, {0.35f, 0.35f}},
-    {DLY, 1, "Analog", 3, {0, 0, 0}, {0.9f, 1, 1}, {0.5f, 0.4f, 0.5f}},
+    {DLY, 1, "Analog", 4, {0, 0, 0, 0}, {0.9f, 1, 1, 1}, {0.5f, 0.4f, 0.5f, 0.5f}},
     {DLY, 2, "Tape", 4, {0, 0, 0, 0}, {0.9f, 1, 1, 1}, {0.5f, 0.4f, 0.4f, 0.4f}},
     {DLY, 3, "Mod delay", 4, {0, 0, 0.1f, 0}, {0.9f, 1, 3, 1}, {0.4f, 0.4f, 0.8f, 0.5f}},
     {DLY, 4, "Reverse", 2, {0, 0}, {0.9f, 1}, {0.3f, 0.5f}},
+    {DLY, 5, "Vintage digital", 4, {0, 0, 0, 0}, {0.9f, 1, 1, 1}, {0.4f, 0.4f, 0.4f, 0.3f}},
     {REV, 0, "Room", 3, {0, 0, 0}, {1, 1, 1}, {0.5f, 0.6f, 0.3f}},
     {REV, 1, "Hall", 4, {0, 0, 0, 0}, {1, 99, 1, 1}, {0.5f, 20, 0.5f, 0.35f}},
     {REV, 2, "Plate", 4, {0, 0, 0, 0}, {1, 99, 1, 1}, {0.5f, 10, 0.6f, 0.35f}},
     {REV, 3, "Spring", 3, {0, 0, 0}, {1, 1, 1}, {0.5f, 0.5f, 0.35f}},
     {REV, 4, "Shimmer", 4, {0, 0, 0, 0}, {1, 1, 1, 1}, {0.6f, 0.5f, 0.6f, 0.4f}},
+    {REV, 5, "Cloud", 7, {0, 0, 0, 0, 0, 0, 0}, {1, 99, 1, 1, 1, 1, 1}, {0.6f, 20, 0.5f, 0.4f, 0.6f, 0.7f, 0.5f}},
 };
 
 static void init_all()
@@ -82,8 +84,9 @@ int main()
         float peak = 0;
         int corners = 1 << s.nk;
         for (int c = -1; c < corners; c++) {
-            float k[5] = {0};
+            float k[9] = {0};
             for (int j = 0; j < s.nk; j++) k[j] = c < 0 ? s.mid[j] : (c >> j & 1) ? s.hi[j] : s.lo[j];
+            k[7] = 20; k[8] = 20000;                        /* (reverb: Low cut, High cut: Off) */
             init_all();
             float tail = 0;
             for (int b = 0; b < 48000 * 14 / 32; b++) {     /* 2 s of plucks, then off, 12 s more */
@@ -163,11 +166,49 @@ int main()
         int most = 0;
         for (int t = 0; t < fxt::REV_TYPES; t++) {
             init_all();
-            float x[32] = {0}, k[4] = {0.5f, 10, 0.5f, 0.3f};
+            float x[32] = {0}, k[9] = {0.5f, 10, 0.5f, 0.3f, 0, 0, 0, 20, 20000};
             rev.process(x, 32, true, t, k, KC);
             most = most > rev.used ? most : rev.used;
         }
         check(most <= fxt::ARENA, "reverb arena: the largest type fits (floats used)", most);
+        /* v73: Low cut / High cut on every reverb: finite and bounded at the extremes, and they cut; the Hall to 20 s */
+        for (int t = 0; t < fxt::REV_TYPES; t++) {
+            double e_off = 0, e_lo = 0, e_hi = 0; bool fin = true; float pk = 0;
+            for (int m = 0; m < 3; m++) {
+                init_all();
+                float k[9] = {0.5f, 10, 0.5f, 0.35f, 0.6f, 0.7f, 0.5f, 20, 20000};
+                if (t == 0 || t == 3) { k[1] = 0.5f; k[2] = 0.35f; }
+                if (t == 4) k[1] = 0.5f;
+                if (m == 1) k[7] = 1000.0f;                /* Low cut at 1 kHz */
+                if (m == 2) k[8] = 1000.0f;                /* High cut at 1 kHz */
+                for (int b = 0; b < 2000; b++) {
+                    float x[32];
+                    for (int i = 0; i < 32; i++) x[i] = sig(b * 32 % 96000 + i);
+                    float dry[32]; for (int i = 0; i < 32; i++) dry[i] = x[i];
+                    rev.process(x, 32, true, t, k, KC);
+                    for (int i = 0; i < 32; i++) {
+                        float w = x[i] - dry[i];
+                        fin = fin && std::isfinite(x[i]); pk = std::fmax(pk, std::fabs(x[i]));
+                        if (b > 500) (m == 0 ? e_off : m == 1 ? e_lo : e_hi) += (double)w * w;
+                    }
+                }
+            }
+            char tn[96]; static const char *const rn[6] = {"Room", "Hall", "Plate", "Spring", "Shimmer", "Cloud"};
+            snprintf(tn, sizeof tn, "%s reverb: Low cut and High cut at 1 kHz: finite, bounded, and each takes energy out", rn[t]);
+            check(fin && pk < 4.0f && e_lo < e_off && e_hi < e_off, tn, (float)pk);
+        }
+        {   /* the Hall at its longest (Decay 100 % = 20 s): bounded, and the tail dies after it is switched off */
+            init_all();
+            float k[9] = {1.0f, 20, 0.5f, 0.35f, 0, 0, 0, 20, 20000}; float pk = 0, tail = 0; bool fin = true;
+            for (int b = 0; b < 48000 * 70 / 32; b++) {
+                float x[32];
+                for (int i = 0; i < 32; i++) x[i] = sig(b * 32 + i);
+                rev.process(x, 32, b * 32 < 96000, 1, k, KC);
+                for (int i = 0; i < 32; i++) { fin = fin && std::isfinite(x[i]); pk = std::fmax(pk, std::fabs(x[i])); if (b * 32 > 48000 * 60) tail = std::fmax(tail, std::fabs(x[i])); }
+            }
+            check(fin && pk < 4.0f, "Hall at Decay 100 % (20 s): finite, below +12 dBFS (peak)", pk);
+            check(tail < 1e-3f, "Hall at Decay 100 %: off, the tail is gone 58 s later (below -60 dBFS)", tail);
+        }
     }
 
     /* 5: type 0s sound like v33's */
@@ -182,7 +223,7 @@ int main()
         float ofb = 0, omix = 0, osend = 0;
         init_all();
         double ec = 0, er = 0, ed = 0, rc = 0, rr = 0, rd = 0;
-        float kc[5] = {0.8f, 0.5f, 0.5f}, kr[4] = {0.5f, 0.6f, 0.3f}, kd[4] = {0.35f, 0.35f};
+        float kc[5] = {0.8f, 0.5f, 0.5f}, kr[9] = {0.5f, 0.6f, 0.3f, 0, 0, 0, 0, 20, 20000}, kd[4] = {0.35f, 0.35f};
         for (int b = 0; b < 5000; b++) {
             float x[32], a1[32], a2[32], b1[32], b2[32], c1[32], c2[32];
             for (int i = 0; i < 32; i++) x[i] = a1[i] = a2[i] = b1[i] = b2[i] = c1[i] = c2[i] = sig(b * 32 % 96000 + i);

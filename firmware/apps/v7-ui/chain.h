@@ -12,7 +12,7 @@
 
 static volatile float *inst_on(int b) { return b < DSP_BLOCKS ? base_on[b] : &x_on[b - DSP_BLOCKS]; }
 static int inst_in(int b) { return chain_pos[b] >= -0.5f; }
-static int x_ntypes(int kind) { return kind == 1 ? OD_TYPES : kind == 4 ? EQ_TYPES : kind == 5 ? 9 : kind == 8 ? DSP_WAH_MODELS : 5; }
+static int x_ntypes(int kind) { return kind == 1 ? OD_TYPES : kind == 4 ? EQ_TYPES : kind == 5 ? 9 : kind == 8 ? DSP_WAH_MODELS : 6; }   /* (Delay and Reverb: 6 each) */
 
 /* v60e: the Wah block (kind 8: only the extra instance DSP_WAH, no main block): its rows point at its own values */
 LABELS2(wah_label, "Classic", "Vintage", "Vocal", "Wide", "Bass")
@@ -44,7 +44,7 @@ static int xslot(int kind, const volatile float *v)
         if (v == &drive) return 0;
         if (v == &tone) return 1;
         if (v == &mix) return 2;
-        if (v >= &od_k[0][0] && v < &od_k[0][0] + 40) return (int)(v - &od_k[0][0]) % 4;
+        if (v >= &od_k[0][0] && v < &od_k[0][0] + OD_TYPES * 4) return (int)(v - &od_k[0][0]) % 4;
         return -1;
     case 4:
         if (v >= eq_par && v < eq_par + EQ_K) return (int)(v - eq_par);
@@ -55,9 +55,9 @@ static int xslot(int kind, const volatile float *v)
     case 6:
         if (v == &delay_time) return 4;
         if (v == &delay_note) return 5;
-        return v >= &dly_kv[0][0] && v < &dly_kv[0][0] + 20 ? (int)(v - &dly_kv[0][0]) % 4 : -1;
+        return v >= &dly_kv[0][0] && v < &dly_kv[0][0] + 24 ? (int)(v - &dly_kv[0][0]) % 4 : -1;
     case 8: return v >= &xk[DSP_WAH][0] && v < &xk[DSP_WAH][0] + DSP_XK ? (int)(v - &xk[DSP_WAH][0]) : -1;
-    default: return v >= &rev_kv[0][0] && v < &rev_kv[0][0] + 20 ? (int)(v - &rev_kv[0][0]) % 4 : -1;
+    default: return v >= &rev_kv[0][0] && v < &rev_kv[0][0] + 54 ? (int)(v - &rev_kv[0][0]) % 9 : -1;
     }
 }
 static int x_t(int i) { int t = (int)(x_type[i] + 0.5f), n = x_ntypes(DSP_XKIND(i)); return t >= 0 && t < n ? t : 0; }

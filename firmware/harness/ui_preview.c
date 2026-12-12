@@ -75,9 +75,9 @@ static volatile float mod_on = 0, mod_type = 0, rev_on = 1, rev_type = 0, delay_
 static volatile float mod_kv[9][5] = {
     {0.8f, 0.5f, 0.5f}, {4, 0.4f}, {0.3f, 0.7f, 0.5f, 0.5f}, {0.5f, 0.8f, 0.4f, 1}, {2, 0.7f, 0}, {5, 0.6f, 0.3f},
     {0, 0.7f, 1}, {0.6f, 0.7f, 0.5f, 0, 1}, {10, 0.5f}};
-static volatile float dly_kv[5][4] = {{0.35f, 0.35f}, {0.5f, 0.4f, 0.5f}, {0.5f, 0.4f, 0.4f, 0.4f}, {0.4f, 0.4f, 0.8f, 0.5f},
+static volatile float dly_kv[6][4] = {{0.35f, 0.35f}, {0.5f, 0.4f, 0.5f}, {0.5f, 0.4f, 0.4f, 0.4f}, {0.4f, 0.4f, 0.8f, 0.5f},
                                       {0.3f, 0.5f}};
-static volatile float rev_kv[5][4] = {{0.5f, 0.6f, 0.3f}, {0.5f, 20, 0.5f, 0.35f}, {0.5f, 10, 0.6f, 0.35f}, {0.5f, 0.5f, 0.35f},
+static volatile float rev_kv[6][9] = {{0.5f, 0.6f, 0.3f}, {0.5f, 20, 0.5f, 0.35f}, {0.5f, 10, 0.6f, 0.35f}, {0.5f, 0.5f, 0.35f},
                                       {0.6f, 0.5f, 0.6f, 0.4f}};
 static const char *ir_label(int i) { return i == 0 ? "1 Ampeg 8x10 SM57" : "None"; }
 /* the Model / Variant rows (main.c v37), reduced: one model each, two IR variants */
@@ -91,8 +91,9 @@ static const char *cab_model_label(int g) { return g == 0 ? "Ampeg 8x10" : "?"; 
 static const char *cab_var_label(int v) { return v == 0 ? "SM57" : v == 1 ? "Beta52" : "?"; }
 static volatile float delay_on = 0, delay_time = 350, level = 0.45f;
 static volatile float od_type = 0;
-static volatile float od_k[10][4] = {{0}, {.5f, .5f}, {.5f, .5f}, {.5f, .5f}, {.5f, .5f, .5f, .5f}, {.5f, .5f, .5f, .5f},
-                                     {.5f, .5f, .5f}, {.5f, .5f, .5f}, {.5f, .5f, .5f}, {.5f, .5f, .5f}};
+static volatile float od_k[18][4] = {{0}, {.5f, .5f, .5f, .5f}, {.5f, .5f, .5f, .5f}, {.5f, .5f, .5f, .5f}, {.5f, .5f, .5f, .5f},
+    {.5f, .5f, .5f, .5f}, {.5f, .5f, .5f, .5f}, {.5f, .5f, .5f, .5f}, {.5f, .5f, .5f, .5f}, {.5f, .5f, .5f, .5f}, {.5f, .5f, .5f, .5f},
+    {.5f, .5f, .5f, .5f}, {.5f, .5f, .5f, .5f}, {.5f, .5f, .5f, .5f}, {.5f, .5f, .5f, .5f}, {.5f, .5f, .5f, .5f}, {.5f, .5f, .5f, .5f}, {.5f, .5f, .5f, .5f}};
 #include "../apps/v7-ui/blocks.h"
 
 /* fake presets: 20 slots, a few used */

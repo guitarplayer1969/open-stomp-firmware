@@ -42,20 +42,20 @@ int main()
 
     /* 1. type switches every 0.3 s on a steady 110 Hz tone: 0 -> 1 -> ... -> 9 -> 0, knobs at noon, then at full gain */
     for (int full = 0; full < 2; full++) {
-        const size_t SEG = 14400, N = SEG * 11;
+        const size_t SEG = 14400, N = SEG * (odfx::T_COUNT + 1);
         std::vector<float> in(N), out(N);
         for (size_t i = 0; i < N; i++) in[i] = 0.25f * (float)std::sin(2 * M_PI * 110 * i / 48000.0);
         dsp_init(48000.0f);
         dsp_params p = base();
         if (full) { for (int k = 0; k < 4; k++) p.od_k[k] = 1.0f; p.drive = 1; p.level = 0.2f; }
         for (size_t i = 0; i + 32 <= N; i += 32) {
-            p.od_type = (float)((i / SEG) % 10);
+            p.od_type = (float)((i / SEG) % odfx::T_COUNT);
             dsp_process(&in[i], &out[i], 32, &p);
         }
         double worst = 0; int worst_at = 0;
         bool finite = true;
         for (float v : out) finite &= std::isfinite(v);
-        for (int s = 1; s < 11; s++) {
+        for (int s = 1; s < odfx::T_COUNT + 1; s++) {
             size_t at = (size_t)s * SEG;
             double around = max_step(out, at - 64, at + 2400);                 /* the fade: 8 ms out, 8 ms in */
             double steady = std::fmax(max_step(out, at - SEG + 4800, at - 64), max_step(out, at + 2400, at + SEG - 64));

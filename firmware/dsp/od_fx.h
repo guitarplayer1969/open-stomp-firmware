@@ -17,9 +17,12 @@
 #include "arm_math.h"
 
 namespace odfx {
+#define ODFX_SETUP __attribute__((optimize("Os"), noinline))   /* per knob change, not per sample: small code */
 
 enum { T_DRIVE = 0, T_RED_COMP, T_RS_COMP, T_YELLOW_DIST, T_BOOST_RC, T_BOOST_AC, T_RED_DRIVE, T_CRUNCHER,
-       T_FACE_FUZZ, T_ST_DRIVE, T_COUNT };
+       T_FACE_FUZZ, T_ST_DRIVE,
+       /* added after the Lite's nine (old presets keep their numbers): the Dual Stomp's other drives, plus Timmy */
+       T_DS1, T_TS9, T_BD2, T_KLONE, T_RATT2, T_MUFF, T_BOOST, T_TIMMY, T_COUNT };
 constexpr int OS = 4;
 constexpr float TWO_PI = 6.28318531f;
 
@@ -30,6 +33,7 @@ struct Cfg {
     float knee_p = 0, knee_n = 0, ceil_n = 1, bias = 0;
     int post = 0;                                         /* 0 low-pass sweep, 1 shelves, 2 tilt */
     float lp_hz = 20000, bass_db = 0, treble_db = 0, tilt_db = 0, lp_fix_hz = 20000, low_blend = 0;
+    float low_hz = 120;                                   /* corner of the clean band low_blend adds back */
     /* compressor */
     float thr_db = 0, ratio = 1, knee_db = 6, att_ms = 5, rel_ms = 200, makeup_db = 0;
     /* both */
@@ -53,6 +57,14 @@ constexpr float GAIN_COMP[T_COUNT][5] = {
     /* Cruncher */ {-11.19f, -14.49f, -16.45f, -17.55f, -18.15f},
     /* Face Fuzz */ {-9.97f, -13.67f, -15.70f, -16.76f, -17.28f},
     /* ST Drive */ {0.65f, -6.04f, -11.87f, -15.55f, -17.57f},
+    /* DS1 */ {-7.51f, -14.42f, -17.68f, -19.05f, -19.68f},
+    /* TS9 */ {5.65f, -1.86f, -8.12f, -12.78f, -15.85f},
+    /* BD2 */ {-2.65f, -10.11f, -14.88f, -17.58f, -18.98f},
+    /* Klone */ {-3.40f, -7.17f, -11.75f, -15.11f, -17.15f},
+    /* Ratt2 */ {-6.21f, -14.34f, -17.85f, -19.02f, -19.42f},
+    /* Muff */ {-14.21f, -16.70f, -18.25f, -19.15f, -19.66f},
+    /* Boost */ {0.00f, 0.00f, 0.00f, 0.00f, 0.00f},
+    /* Timmy */ {4.15f, -4.77f, -11.75f, -15.78f, -17.87f},
 };
 inline float gain_comp(int t, float k)
 {
@@ -63,7 +75,7 @@ inline float gain_comp(int t, float k)
 }
 
 /* knob settings -> engine settings, per type. out_db includes loudness compensation for the gain. */
-inline void configure(int t, const float *k, Cfg &c)
+ODFX_SETUP static void configure(int t, const float *k, Cfg &c)
 {
     c = Cfg();
     switch (t) {
@@ -114,6 +126,52 @@ inline void configure(int t, const float *k, Cfg &c)
         c.lp_fix_hz = 9000; c.low_blend = 0.5f;
         c.out_db = lin(k[0], -15, 15) + gain_comp(t, k[1]);
         break;
+    case T_DS1:                                           /* GAIN, TONE, VOLUME: transistor + op-amp, hard diodes to ground */
+        c.hp_hz = 100; c.keep = 0.35f; c.gain_db = lin(k[0], 10, 44); c.lp_pre_hz = 8000;
+        c.knee_p = c.knee_n = 0.6f; c.post = 1;                                              /* tone: lows <-> highs, */
+        c.bass_db = lin(k[1], 6, -4); c.treble_db = lin(k[1], -10, 9); c.lp_fix_hz = 6500;   /* a dip between */
+        c.out_db = lin(k[2], -15, 15) + gain_comp(t, k[0]);
+        break;
+    case T_TS9:                                           /* DRIVE, TONE, LEVEL: mid hump, soft feedback diodes */
+        c.hp_hz = 720; c.keep = 0.2f; c.gain_db = lin(k[0], 6, 40); c.lp_pre_hz = 5500;
+        c.knee_p = c.knee_n = 0.05f; c.post = 0; c.lp_hz = 1000.0f * osm::exp2(k[1] * 2.9f);  /* 1 .. 7.5 kHz */
+        c.lp_fix_hz = 8000;
+        c.out_db = lin(k[2], -15, 15) + gain_comp(t, k[0]);
+        break;
+    case T_BD2:                                           /* LEVEL, TONE, GAIN: full range, amp-like, a bit lopsided */
+        c.hp_hz = 80; c.keep = 0.55f; c.gain_db = lin(k[2], 4, 40); c.lp_pre_hz = 9000;
+        c.knee_p = 0.25f; c.knee_n = 0.2f; c.bias = 0.04f; c.post = 1;
+        c.bass_db = 1.0f; c.treble_db = lin(k[1], -9, 9); c.lp_fix_hz = 9500;
+        c.out_db = lin(k[0], -15, 15) + gain_comp(t, k[2]);
+        break;
+    case T_KLONE:                                         /* VOLUME, DRIVE, TONE: clean + clipped blend, mid push */
+        c.hp_hz = 400; c.keep = 0.45f; c.gain_db = lin(k[1], 3, 32); c.lp_pre_hz = 6500;
+        c.knee_p = c.knee_n = 0.35f; c.post = 1; c.treble_db = lin(k[2], -10, 10); c.lp_fix_hz = 10000;
+        c.low_blend = lin(k[1], 0.8f, 0.25f); c.low_hz = 1200;                  /* less clean as the drive goes up */
+        c.out_db = lin(k[0], -15, 15) + gain_comp(t, k[1]);
+        break;
+    case T_RATT2:                                         /* DIST, FILTER, VOLUME: big op-amp gain, hard clipping */
+        c.hp_hz = 560; c.keep = 0.35f; c.gain_db = lin(k[0], 14, 52); c.lp_pre_hz = 5000;
+        c.knee_p = c.knee_n = 0.7f; c.post = 0; c.lp_hz = 9000.0f * osm::exp2(-k[1] * 3.6f);  /* 9 kHz .. 740 Hz */
+        c.lp_fix_hz = 8000;                                                   /* (turned up = darker, like the pedal) */
+        c.out_db = lin(k[2], -15, 15) + gain_comp(t, k[0]);
+        break;
+    case T_MUFF:                                          /* VOLUME, TONE, SUSTAIN: cascaded fuzz, scooped tone */
+        c.hp_hz = 60; c.keep = 0.85f; c.gain_db = lin(k[2], 20, 48); c.lp_pre_hz = 4500;
+        c.knee_p = c.knee_n = 0.15f; c.bias = 0.03f; c.post = 1;
+        c.bass_db = lin(k[1], 8, -6); c.treble_db = lin(k[1], -6, 9); c.lp_fix_hz = 6000;
+        c.out_db = lin(k[0], -15, 15) + gain_comp(t, k[2]);
+        break;
+    case T_BOOST:                                         /* GAIN BOOST, VOLUME: clean boost, a touch of sparkle */
+        c.hp_hz = 30; c.keep = 0; c.gain_db = lin(k[0], 0, 20); c.knee_p = c.knee_n = 0.9f;
+        c.post = 1; c.bass_db = 1.5f; c.treble_db = 1.5f;
+        c.out_db = lin(k[1], -18, 12) - 0.5f * c.gain_db;
+        break;
+    case T_TIMMY:                                         /* VOLUME, GAIN, BASS, TREBLE: transparent; cut-only EQ */
+        c.hp_hz = 400; c.keep = lin(k[2], 0.15f, 1); c.gain_db = lin(k[1], 0, 36); c.lp_pre_hz = 12000;
+        c.knee_p = c.knee_n = 0.3f; c.post = 0; c.lp_hz = 1500.0f * osm::exp2(k[3] * 3.5f);  /* 1.5 .. 17 kHz */
+        c.out_db = lin(k[0], -15, 15) + gain_comp(t, k[1]);
+        break;
     default:
         break;
     }
@@ -159,7 +217,7 @@ struct OdFx {
         c[0] = b0 / a0; c[1] = b1 / a0; c[2] = b2 / a0; c[3] = -a1 / a0; c[4] = -a2 / a0;
     }
     void unity(float *c) { c[0] = 1; c[1] = c[2] = c[3] = c[4] = 0; }
-    void shelf(float *c, float f0, float db, bool high)
+    ODFX_SETUP void shelf(float *c, float f0, float db, bool high)
     {
         float A = osm::pow10(db * 0.025f), w0 = TWO_PI * f0 / fs, cw = osm::cos(w0), sw = osm::sin(w0);
         float s = 2.0f * __builtin_sqrtf(A) * sw * 0.70710678f;
@@ -170,7 +228,7 @@ struct OdFx {
             norm(c, A * ((A + 1) + (A - 1) * cw + s), -2 * A * ((A - 1) + (A + 1) * cw), A * ((A + 1) + (A - 1) * cw - s),
                  (A + 1) - (A - 1) * cw + s, 2 * ((A - 1) - (A + 1) * cw), (A + 1) - (A - 1) * cw - s);
     }
-    void lowpass(float *c, float f0)
+    ODFX_SETUP void lowpass(float *c, float f0)
     {
         if (f0 > 0.45f * fs) { unity(c); return; }
         float w0 = TWO_PI * f0 / fs, cw = osm::cos(w0), alpha = osm::sin(w0) * 0.70710678f;
@@ -178,7 +236,7 @@ struct OdFx {
     }
 
     /* coefficients and filter corners for the current knobs */
-    void make()
+    ODFX_SETUP void make()
     {
         configure(type, sk, cfg);
         hp_lp.set(cfg.hp_hz, fs);
@@ -186,7 +244,7 @@ struct OdFx {
         if (cfg.lp_pre_hz >= 20000) lp_pre.a = 1;
         lp_fix.set(cfg.lp_fix_hz > 0.45f * fs ? 0.45f * fs : cfg.lp_fix_hz, fs);
         if (cfg.lp_fix_hz >= 20000) lp_fix.a = 1;
-        low_lp.set(120.0f, fs);
+        low_lp.set(cfg.low_hz, fs);
         if (cfg.post == 0) { lowpass(coef, cfg.lp_hz); unity(coef + 5); }
         else if (cfg.post == 1) { shelf(coef, 100.0f, cfg.bass_db, false); shelf(coef + 5, 3500.0f, cfg.treble_db, true); }
         else { shelf(coef, 400.0f, -0.5f * cfg.tilt_db, false); shelf(coef + 5, 1500.0f, 0.5f * cfg.tilt_db, true); }
@@ -196,7 +254,7 @@ struct OdFx {
     }
 
     /* a new type: clean state, knobs taken as they are (no glide from the old type's) */
-    void start(int t, const float *k)
+    ODFX_SETUP void start(int t, const float *k)
     {
         type = t;
         for (int i = 0; i < 4; i++) sk[i] = clamp01(k[i]);

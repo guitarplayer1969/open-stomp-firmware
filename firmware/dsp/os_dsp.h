@@ -59,7 +59,7 @@ struct dsp_params {
     int8_t order[DSP_BLOCKS]; /* chain order (block ids); not a permutation of 0..7 (e.g. all 0) = default */
     float *tap;              /* optional (NULL: none): n samples of the chain's output before the level, through
                                 their own peak limiter (USB recording, independent of the master knob) */
-    float od_type;           /* OD/FX type (od_fx.h): 0 = the drive above (drive/tone/mix), 1..9 stock-style types */
+    float od_type;           /* OD/FX type (od_fx.h): 0 = the drive above (drive/tone/mix), 1..17 stock-style types */
     float od_k[4];           /* that type's knobs, 0..1, in the UI's order; a type change glides through clean (8 ms) */
     float eq_type;           /* EQ type (eq_design.h): 0 Parametric, 1 6-band, 2 10-band; a change glides through flat */
     float eq_k[16];          /* that type's knobs in natural units (eq_design.h, EQ_K) */
@@ -70,9 +70,9 @@ struct dsp_params {
      * except delay_on, delay_ms, mod_on and rev_on. */
     float mod_type;          /* 0 Chorus, 1 Vibrato, 2 Flanger, 3 Phaser, 4 Uni-Vibe, 5 Tremolo, 6 Rotary, 7 Env filter, 8 Detune */
     float mod_k[5];
-    float delay_type;        /* 0 Digital, 1 Analog, 2 Tape, 3 Mod, 4 Reverse: k = feedback, mix, then the type's own */
+    float delay_type;        /* 0 Digital, 1 Analog, 2 Tape, 3 Mod, 4 Reverse, 5 Vintage digital: k = feedback, mix, then the type's own */
     float delay_k[4];
-    float rev_type;          /* 0 Room, 1 Hall, 2 Plate, 3 Spring, 4 Shimmer */
+    float rev_type;          /* 0 Room, 1 Hall, 2 Plate, 3 Spring, 4 Shimmer, 5 Cloud */
     float rev_k[4];
     /* v39: the cab's own low and high cut (12 dB/oct, on the IR's output; the EQ engine's cuts, gliding). Off at or
      * below EQ_LCUT_OFF / at or above EQ_HCUT_OFF; 0 (older callers' zero-filled params) is off too. */
@@ -90,6 +90,8 @@ struct dsp_params {
     /* v59e: 1 on the first block after the app paused the DSP (silent) to change presets: the new chain at once (no
      * duck running the old chain with the new values), fading in from silence */
     int8_t cut;
+    /* reverb knobs 4..6 (rev_k holds 0..3): Cloud's low end, diffusion, mod; appended so the layout above stays */
+    float rev_kx[5];
 };
 
 void dsp_init(float fs);

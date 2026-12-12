@@ -215,6 +215,7 @@ void ui_save_button(void);
 int ui_footswitch(int dir);
 /* A short message in the hint line (a then b), e.g. the preset a footswitch just loaded. */
 void ui_message(const char *a, const char *b);
+void ui_tempo(unsigned bpm, const char *note, unsigned ms);   /* tap tempo: a big BPM readout over the screen for ~2 s */
 void ui_note(const char *a, const char *b, int scene);   /* as ui_message, but not over Home (it shows the preset / scene) */
 /* Output level (0..100 %), shown as text in the Home header. */
 void ui_level(int percent);

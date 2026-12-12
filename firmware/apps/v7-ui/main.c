@@ -75,9 +75,10 @@ static const struct { const char *name; uint32_t port, bit; int block; uint32_t 
 static volatile float gate_on = 1, gate_thr = -60, drive_on = 1, drive = 0.3f, tone = 0.7f, mix = 1;
 /* OD/FX: the type (0 = the drive above, 1..9 = dsp/od_fx.h) and each type's knobs, 0..1 (kept per type) */
 static volatile float od_type = 0;
-static volatile float od_k[10][4] = {
-    {0, 0, 0, 0}, {.5f, .5f, .5f, .5f}, {.5f, .5f, .5f, .5f}, {.5f, .5f, .5f, .5f}, {.5f, .5f, .5f, .5f},
-    {.5f, .5f, .5f, .5f}, {.5f, .5f, .5f, .5f}, {.5f, .5f, .5f, .5f}, {.5f, .5f, .5f, .5f}, {.5f, .5f, .5f, .5f}};
+#define OD_K5 {.5f, .5f, .5f, .5f}
+static volatile float od_k[18][4] = {
+    {0, 0, 0, 0}, OD_K5, OD_K5, OD_K5, OD_K5, OD_K5, OD_K5, OD_K5, OD_K5, OD_K5,
+    OD_K5, OD_K5, OD_K5, OD_K5, OD_K5, OD_K5, OD_K5, OD_K5};          /* 10..17: DS1 .. Timmy */
 static volatile float amp_on = 1, amp_in = 0, amp_out = 0, amp_model = 0;
 static float amp_norm_db;                              /* level match from the model's loudness */
 
@@ -95,10 +96,12 @@ static volatile float mod_on = 0, mod_type = 0, rev_on = 0, rev_type = 0, delay_
 static volatile float mod_kv[9][5] = {
     {0.8f, 0.5f, 0.5f}, {4, 0.4f}, {0.3f, 0.7f, 0.5f, 0.5f}, {0.5f, 0.8f, 0.4f, 1}, {2, 0.7f, 0}, {5, 0.6f, 0.3f},
     {0, 0.7f, 1}, {0.6f, 0.7f, 0.5f, 0, 1}, {10, 0.5f}};
-static volatile float dly_kv[5][4] = {{0.35f, 0.35f}, {0.5f, 0.4f, 0.5f}, {0.5f, 0.4f, 0.4f, 0.4f}, {0.4f, 0.4f, 0.8f, 0.5f},
-                                      {0.3f, 0.5f}};
-static volatile float rev_kv[5][4] = {{0.5f, 0.6f, 0.3f}, {0.5f, 20, 0.5f, 0.35f}, {0.5f, 10, 0.6f, 0.35f}, {0.5f, 0.5f, 0.35f},
-                                      {0.6f, 0.5f, 0.6f, 0.4f}};
+static volatile float dly_kv[6][4] = {{0.35f, 0.35f}, {0.5f, 0.4f, 0.5f}, {0.5f, 0.4f, 0.4f, 0.4f}, {0.4f, 0.4f, 0.8f, 0.5f},
+                                      {0.3f, 0.5f}, {0.4f, 0.4f, 0.4f, 0.3f}};   /* 5: Vintage digital */
+static volatile float rev_kv[6][9] = {{0.5f, 0.6f, 0.3f, 0, 0, 0, 0, 20, 20000}, {0.5f, 20, 0.5f, 0.35f, 0, 0, 0, 20, 20000},
+                                      {0.5f, 10, 0.6f, 0.35f, 0, 0, 0, 20, 20000}, {0.5f, 0.5f, 0.35f, 0, 0, 0, 0, 20, 20000},
+                                      {0.6f, 0.5f, 0.6f, 0.4f, 0, 0, 0, 20, 20000},
+                                      {0.6f, 20, 0.5f, 0.4f, 0.6f, 0.7f, 0.5f, 20, 20000}};   /* 5: Cloud; [7] [8]: Low cut, High cut (Hz) */
 
 /* ---- saved models and IRs: one picker per list ----------------------------------------------
  * List [0..9]: the 10 saved slots of that kind (empty ones are skipped when turning), [10]: the last
@@ -414,23 +417,24 @@ static int dr_on;                                          /* the main loop's vi
 static int ovl_t(float v, int n) { int t = (int)(v + 0.5f); return t >= 0 && t < n ? t : 0; }
 static float ovl_cost(int inst)
 {
-    static const float od[10] = {10.4f, 2.4f, 2.4f, 10.4f, 10.4f, 10.4f, 10.4f, 10.4f, 10.4f, 10.4f};
+    static const float od[18] = {10.4f, 2.4f, 2.4f, 10.4f, 10.4f, 10.4f, 10.4f, 10.4f, 10.4f, 10.4f,
+                                 10.4f, 10.4f, 10.4f, 10.4f, 10.4f, 10.4f, 10.4f, 10.4f};
     static const float eq[3] = {0.7f, 0.6f, 1.0f};
     static const float mod[9] = {0.9f, 0.6f, 0.8f, 1.4f, 1.7f, 0.7f, 1.1f, 0.8f, 2.0f};
-    static const float dly[5] = {0.7f, 1.6f, 1.8f, 0.8f, 1.7f};
-    static const float rev[5] = {3.1f, 6.4f, 5.1f, 2.7f, 6.1f}, rev_x[5] = {6.5f, 9.7f, 11.6f, 3.5f, 12.6f};
+    static const float dly[6] = {0.7f, 1.6f, 1.8f, 0.8f, 1.7f, 1.0f};
+    static const float rev[6] = {3.1f, 6.4f, 5.1f, 2.7f, 6.1f, 8.0f}, rev_x[6] = {6.5f, 9.7f, 11.6f, 3.5f, 12.6f, 12.0f};
     int x = inst - DSP_X0;
     float tv = x < 0 ? 0.0f : x_type[x];
     switch (DSP_KIND(inst)) {
     case 0: return 0.6f;
-    case 1: return od[ovl_t(x < 0 ? od_type : tv, 10)] * (x < 0 ? 1.0f : 1.12f);
+    case 1: return od[ovl_t(x < 0 ? od_type : tv, 18)] * (x < 0 ? 1.0f : 1.12f);
     case 2: return 48.0f;                                  /* (the NAM engine runs every model's A2-Lite: one cost) */
     case 3: return 20.0f;
     case 4: return eq[ovl_t(x < 0 ? eq_type : tv, 3)] * (x < 0 ? 1.0f : 1.2f);
     case 5: return mod[ovl_t(x < 0 ? mod_type : tv, 9)] * (x < 0 ? 1.0f : 1.4f);
-    case 6: return dly[ovl_t(x < 0 ? delay_type : tv, 5)] * (x < 0 ? 1.0f : 1.1f);
+    case 6: return dly[ovl_t(x < 0 ? delay_type : tv, 6)] * (x < 0 ? 1.0f : 1.1f);
     case 8: return 1.0f;                                   /* v60e: the Wah */
-    default: return x < 0 ? rev[ovl_t(rev_type, 5)] : rev_x[ovl_t(tv, 5)];
+    default: return x < 0 ? rev[ovl_t(rev_type, 6)] : rev_x[ovl_t(tv, 6)];
     }
 }
 __attribute__((noipa)) static void ovl_guard(int cn)       /* (the audio interrupt, before the chain runs) */
@@ -494,7 +498,7 @@ static void proc(const float *in, float *out_l, float *out_r, int n)
                                eq_on, {0, 0, 0, 0}, mod_on, 0, 0, 0,
                                rev_on, 0, 0, 0, {0}, rec_tap, od_type, {0, 0, 0, 0},
                                0, {0}, 0, {0}, 0, {0}, 0, {0}, 0, {0},     /* (EQ, global EQ, mod / delay / reverb: below) */
-                               cab_lcut, cab_hcut, 0, {0}, {{0, 0, {0}}}, 0};
+                               cab_lcut, cab_hcut, 0, {0}, {{0, 0, {0}}}, 0, {0, 0, 0, 0, 0}};
         if (preset_cut) { p.cut = 1; preset_cut = 0; }     /* v59e: the first block after a preset change */
         for (int k = 0; k < DSP_BLOCKS; k++) p.order[k] = (int8_t)k;
         int cn = chain_len;                                /* v58: the chain as a list (fixed: the eight) */
@@ -505,7 +509,7 @@ static void proc(const float *in, float *out_l, float *out_r, int n)
             for (int j = 0; j < DSP_XK; j++) p.x[i].k[j] = xk[i][j];
         }
         int t = (int)(od_type + 0.5f);
-        if (t < 0 || t > 9) t = 0;
+        if (t < 0 || t > 17) t = 0;
         for (int k = 0; k < 4; k++) p.od_k[k] = od_k[t][k];
         int et = eq_t();
         p.eq_type = (float)et;
@@ -517,6 +521,7 @@ static void proc(const float *in, float *out_l, float *out_r, int n)
         p.mod_type = (float)mt; p.delay_type = (float)dt; p.rev_type = (float)rt;
         for (int k = 0; k < 5; k++) p.mod_k[k] = mod_kv[mt][k];
         for (int k = 0; k < 4; k++) { p.delay_k[k] = dly_kv[dt][k]; p.rev_k[k] = rev_kv[rt][k]; }
+        for (int k = 0; k < 5; k++) p.rev_kx[k] = rev_kv[rt][4 + k];
         dsp_process(in, out_l, n, &p);
         if (x0 > 0.0f || x1 > 0.0f)                        /* crossfading with the tuner's output */
             for (int i = 0; i < n; i++) {
@@ -734,15 +739,18 @@ static const struct { const char *key; volatile float *v; float lo, hi; uint8_t 
     {"env_mode", &mod_kv[7][3], 0, 1, 37}, {"env_mix", &mod_kv[7][4], 0, 1, 37},
     {"det_cents", &mod_kv[8][0], 0, 30, 38}, {"det_mix", &mod_kv[8][1], 0, 1, 38},
     {"delay", &delay_on, 0, 1, 0},
-    {"delay_ms", &delay_time, 20, 2000, 0}, {"delay_type", &delay_type, 0, 4, 0}, {"delay_note", &delay_note, 0, 4, 0},
+    {"delay_ms", &delay_time, 20, 2000, 0}, {"delay_type", &delay_type, 0, 5, 0}, {"delay_note", &delay_note, 0, 4, 0},
     {"delay_fb", &dly_kv[0][0], 0, 0.95f, 50}, {"delay_mix", &dly_kv[0][1], 0, 1, 50},
     {"ana_fb", &dly_kv[1][0], 0, 1.05f, 51}, {"ana_mix", &dly_kv[1][1], 0, 1, 51}, {"ana_tone", &dly_kv[1][2], 0, 1, 51},
+    {"ana_mod", &dly_kv[1][3], 0, 1, 51},
     {"tape_fb", &dly_kv[2][0], 0, 1.05f, 52}, {"tape_mix", &dly_kv[2][1], 0, 1, 52}, {"tape_wow", &dly_kv[2][2], 0, 1, 52},
     {"tape_age", &dly_kv[2][3], 0, 1, 52},
     {"dmod_fb", &dly_kv[3][0], 0, 0.95f, 53}, {"dmod_mix", &dly_kv[3][1], 0, 1, 53}, {"dmod_rate", &dly_kv[3][2], 0.1f, 3, 53},
     {"dmod_depth", &dly_kv[3][3], 0, 1, 53},
     {"rdly_fb", &dly_kv[4][0], 0, 0.95f, 54}, {"rdly_mix", &dly_kv[4][1], 0, 1, 54},
-    {"rev", &rev_on, 0, 1, 0}, {"rev_type", &rev_type, 0, 4, 0},
+    {"vdly_fb", &dly_kv[5][0], 0, 0.95f, 55}, {"vdly_mix", &dly_kv[5][1], 0, 1, 55}, {"vdly_grit", &dly_kv[5][2], 0, 1, 55},
+    {"vdly_mod", &dly_kv[5][3], 0, 1, 55},
+    {"rev", &rev_on, 0, 1, 0}, {"rev_type", &rev_type, 0, 5, 0},
     {"rev_decay", &rev_kv[0][0], 0, 1, 70}, {"rev_tone", &rev_kv[0][1], 0, 1, 70}, {"rev_mix", &rev_kv[0][2], 0, 1, 70},
     {"hall_decay", &rev_kv[1][0], 0, 1, 71}, {"hall_pre", &rev_kv[1][1], 0, 99, 71}, {"hall_tone", &rev_kv[1][2], 0, 1, 71},
     {"hall_mix", &rev_kv[1][3], 0, 1, 71},
@@ -751,6 +759,15 @@ static const struct { const char *key; volatile float *v; float lo, hi; uint8_t 
     {"spr_decay", &rev_kv[3][0], 0, 1, 73}, {"spr_tone", &rev_kv[3][1], 0, 1, 73}, {"spr_mix", &rev_kv[3][2], 0, 1, 73},
     {"shim_decay", &rev_kv[4][0], 0, 1, 74}, {"shim_amt", &rev_kv[4][1], 0, 1, 74}, {"shim_tone", &rev_kv[4][2], 0, 1, 74},
     {"shim_mix", &rev_kv[4][3], 0, 1, 74},
+    {"cloud_decay", &rev_kv[5][0], 0, 1, 75}, {"cloud_pre", &rev_kv[5][1], 0, 99, 75}, {"cloud_tone", &rev_kv[5][2], 0, 1, 75},
+    {"cloud_mix", &rev_kv[5][3], 0, 1, 75}, {"cloud_low", &rev_kv[5][4], 0, 1, 75}, {"cloud_diff", &rev_kv[5][5], 0, 1, 75},
+    {"cloud_mod", &rev_kv[5][6], 0, 1, 75},
+    {"rev_lcut", &rev_kv[0][7], 20, 1000, 70}, {"rev_hcut", &rev_kv[0][8], 1000, 20000, 70},
+    {"hall_lcut", &rev_kv[1][7], 20, 1000, 71}, {"hall_hcut", &rev_kv[1][8], 1000, 20000, 71},
+    {"plate_lcut", &rev_kv[2][7], 20, 1000, 72}, {"plate_hcut", &rev_kv[2][8], 1000, 20000, 72},
+    {"spr_lcut", &rev_kv[3][7], 20, 1000, 73}, {"spr_hcut", &rev_kv[3][8], 1000, 20000, 73},
+    {"shim_lcut", &rev_kv[4][7], 20, 1000, 74}, {"shim_hcut", &rev_kv[4][8], 1000, 20000, 74},
+    {"cloud_lcut", &rev_kv[5][7], 20, 1000, 75}, {"cloud_hcut", &rev_kv[5][8], 1000, 20000, 75},
     {"pos_gate", &chain_pos[0], -1, 11, 0}, {"pos_drive", &chain_pos[1], -1, 11, 0}, {"pos_amp", &chain_pos[2], -1, 11, 0},
     {"pos_cab", &chain_pos[3], -1, 11, 0}, {"pos_eq", &chain_pos[4], -1, 11, 0}, {"pos_mod", &chain_pos[5], -1, 11, 0},
     {"pos_delay", &chain_pos[6], -1, 11, 0}, {"pos_rev", &chain_pos[7], -1, 11, 0},
@@ -764,7 +781,7 @@ static const struct { const char *key; volatile float *v; float lo, hi; uint8_t 
 #define XKEY(p, i, j) {p "_k" #j, &xk[i][j], -1e6f, 1e6f, 100 + i}
 #define XHEAD(p, i, th) {p, &x_on[i], 0, 1, 100 + i}, {p "_type", &x_type[i], 0, th, 100 + i}
 #define XK4(p, i) XKEY(p, i, 0), XKEY(p, i, 1), XKEY(p, i, 2), XKEY(p, i, 3)
-    XHEAD("drive2", 0, 9), XK4("drive2", 0), XHEAD("drive3", 1, 9), XK4("drive3", 1),
+    XHEAD("drive2", 0, 17), XK4("drive2", 0), XHEAD("drive3", 1, 17), XK4("drive3", 1),
     XHEAD("eq2", 2, 2), XK4("eq2", 2), XKEY("eq2", 2, 4), XKEY("eq2", 2, 5), XKEY("eq2", 2, 6), XKEY("eq2", 2, 7),
     XKEY("eq2", 2, 8), XKEY("eq2", 2, 9), XKEY("eq2", 2, 10), XKEY("eq2", 2, 11), XKEY("eq2", 2, 12), XKEY("eq2", 2, 13),
     XKEY("eq2", 2, 14), XKEY("eq2", 2, 15),
@@ -772,12 +789,12 @@ static const struct { const char *key; volatile float *v; float lo, hi; uint8_t 
     XKEY("eq3", 3, 8), XKEY("eq3", 3, 9), XKEY("eq3", 3, 10), XKEY("eq3", 3, 11), XKEY("eq3", 3, 12), XKEY("eq3", 3, 13),
     XKEY("eq3", 3, 14), XKEY("eq3", 3, 15),
     XHEAD("mod2", 4, 8), XK4("mod2", 4), XKEY("mod2", 4, 4), XHEAD("mod3", 5, 8), XK4("mod3", 5), XKEY("mod3", 5, 4),
-    XHEAD("delay2", 6, 4), XK4("delay2", 6), XKEY("delay2", 6, 4), XKEY("delay2", 6, 5),
-    XHEAD("delay3", 7, 4), XK4("delay3", 7), XKEY("delay3", 7, 4), XKEY("delay3", 7, 5),
-    XHEAD("rev2", 8, 4), XK4("rev2", 8),
+    XHEAD("delay2", 6, 5), XK4("delay2", 6), XKEY("delay2", 6, 4), XKEY("delay2", 6, 5),
+    XHEAD("delay3", 7, 5), XK4("delay3", 7), XKEY("delay3", 7, 4), XKEY("delay3", 7, 5),
+    XHEAD("rev2", 8, 5), XK4("rev2", 8), XKEY("rev2", 8, 4), XKEY("rev2", 8, 5), XKEY("rev2", 8, 6), XKEY("rev2", 8, 7), XKEY("rev2", 8, 8),
     XHEAD("wah", 9, DSP_WAH_MODELS - 1), {"wah_pos", &xk[9][0], 0, 1, 109}, {"wah_mix", &xk[9][1], 0, 1, 109},
     {"wah_level", &xk[9][2], -24, 12, 109},
-    {"od_type", &od_type, 0, 9, 0},
+    {"od_type", &od_type, 0, 17, 0},
     {"redcomp_output", &od_k[1][0], 0, 1, 1}, {"redcomp_sens", &od_k[1][1], 0, 1, 1},
     {"rscomp_sustain", &od_k[2][0], 0, 1, 2}, {"rscomp_level", &od_k[2][1], 0, 1, 2},
     {"ydist_output", &od_k[3][0], 0, 1, 3}, {"ydist_dist", &od_k[3][1], 0, 1, 3},
@@ -789,6 +806,15 @@ static const struct { const char *key; volatile float *v; float lo, hi; uint8_t 
     {"crunch_volume", &od_k[7][0], 0, 1, 7}, {"crunch_tone", &od_k[7][1], 0, 1, 7}, {"crunch_gain", &od_k[7][2], 0, 1, 7},
     {"fuzz_gain", &od_k[8][0], 0, 1, 8}, {"fuzz_tone", &od_k[8][1], 0, 1, 8}, {"fuzz_output", &od_k[8][2], 0, 1, 8},
     {"stdrive_volume", &od_k[9][0], 0, 1, 9}, {"stdrive_gain", &od_k[9][1], 0, 1, 9}, {"stdrive_filter", &od_k[9][2], 0, 1, 9},
+    {"ds1_gain", &od_k[10][0], 0, 1, 10}, {"ds1_tone", &od_k[10][1], 0, 1, 10}, {"ds1_volume", &od_k[10][2], 0, 1, 10},
+    {"ts9_drive", &od_k[11][0], 0, 1, 11}, {"ts9_tone", &od_k[11][1], 0, 1, 11}, {"ts9_level", &od_k[11][2], 0, 1, 11},
+    {"bd2_level", &od_k[12][0], 0, 1, 12}, {"bd2_tone", &od_k[12][1], 0, 1, 12}, {"bd2_gain", &od_k[12][2], 0, 1, 12},
+    {"klone_volume", &od_k[13][0], 0, 1, 13}, {"klone_drive", &od_k[13][1], 0, 1, 13}, {"klone_tone", &od_k[13][2], 0, 1, 13},
+    {"ratt2_dist", &od_k[14][0], 0, 1, 14}, {"ratt2_filter", &od_k[14][1], 0, 1, 14}, {"ratt2_volume", &od_k[14][2], 0, 1, 14},
+    {"muff_volume", &od_k[15][0], 0, 1, 15}, {"muff_tone", &od_k[15][1], 0, 1, 15}, {"muff_sustain", &od_k[15][2], 0, 1, 15},
+    {"boost_gain", &od_k[16][0], 0, 1, 16}, {"boost_volume", &od_k[16][1], 0, 1, 16},
+    {"timmy_volume", &od_k[17][0], 0, 1, 17}, {"timmy_gain", &od_k[17][1], 0, 1, 17},
+    {"timmy_bass", &od_k[17][2], 0, 1, 17}, {"timmy_treble", &od_k[17][3], 0, 1, 17},
     {"cab_lcut", &cab_lcut, EQ_LCUT_OFF, 1000, 0}, {"cab_hcut", &cab_hcut, 1000, EQ_HCUT_OFF, 0},   /* v39 (older presets: off) */
 };
 #define NKEYS (sizeof keys / sizeof keys[0])
@@ -1579,6 +1605,8 @@ static const char *skeys_name(volatile float *v)           /* a setting's key by
 _Static_assert(NSKEYS + CC_G <= PRESET_MAX, "the settings and the global CC map don't fit a settings image");
 static float set_saved[NSKEYS], set_seen[NSKEYS], set_default[NSKEYS];
 static uint32_t tap_last = 0x80000000u, tap_beat, tap_iv[3];   /* tap tempo (tap_tempo) */
+static void tempo_set(uint32_t beat, int show);
+static const float tap_note[5] = {1.0f, 0.75f, 0.5f, 1.0f / 3.0f, 0.25f};   /* the beat's share, by Tap note */
 static int tap_n;
 
 static int sidx(volatile float *v) { return (int)(*v + 0.5f); }
@@ -1650,7 +1678,14 @@ __attribute__((noipa)) static void prefs_apply(void)       /* every main-loop pa
                          (uint8_t)(tiny ? UI_KO_ON | (sidx(&s_ko_menu) != 2 ? UI_KO_ICON : 0) | (sidx(&s_ko_menu) != 1 ? UI_KO_HOLD : 0)
                                         : 0)};   /* v62: knob only */
     ui_set_prefs(&p);
-    static float t_in = 0, t_rec = 0;
+    static float t_in = 0, t_rec = 0, t_note = -1;
+    if (delay_note != t_note) {                            /* a new Tap note while a tempo is tapped: the delay follows it at once */
+        if (t_note >= 0 && tap_beat) {
+            float was = (float)tap_beat * tap_note[(int)(t_note + 0.5f) % 5];
+            if (delay_time > was - 1.5f && delay_time < was + 1.5f) tempo_set(tap_beat, 0);   /* (only if it was following the tap) */
+        }
+        t_note = delay_note;
+    }
     if (s_in_trim != t_in) { t_in = s_in_trim; in_gain = db_gain(t_in); }
     if (s_rec_db != t_rec) { t_rec = s_rec_db; rec_gain = db_gain(t_rec); }
     static float t_loop = 0;
@@ -2847,18 +2882,15 @@ static int info_line(int i, char *l, char *v)
 static void tempo_set(uint32_t beat, int show)             /* a beat in ms (100..2000): the delay follows (Tap note) */
 {
     tap_beat = beat;
-    static const float note[5] = {1.0f, 0.75f, 0.5f, 1.0f / 3.0f, 0.25f};
-    float t = (float)tap_beat * note[sidx(&delay_note) % 5];
+    float t = (float)tap_beat * tap_note[sidx(&delay_note) % 5];
     delay_time = t < 20.0f ? 20.0f : t > 2000.0f ? 2000.0f : (float)(int)(t + 0.5f);
     for (int i = 6; i < 8; i++) {                          /* v58: the delay copies, by their own Tap note */
         int nt = (int)(xk[i][5] + 0.5f);
-        float u = (float)tap_beat * note[nt < 0 || nt > 4 ? 1 : nt];
+        float u = (float)tap_beat * tap_note[nt < 0 || nt > 4 ? 1 : nt];
         xk[i][4] = u < 20.0f ? 20.0f : u > 2000.0f ? 2000.0f : (float)(int)(u + 0.5f);
     }
     if (!show) return;
-    char msg[40], *o = put(msg, "Tempo ");
-    o = fmt_u(o, 60000u / tap_beat); o = put(o, " BPM, delay "); o = fmt_u(o, (uint32_t)delay_time); put(o, " ms");
-    ui_message(msg, "");
+    ui_tempo(60000u / tap_beat, note_label(sidx(&delay_note) % 5), (uint32_t)delay_time);   /* a big readout, ~2 s */
 }
 __attribute__((noipa)) static void tap_tempo(uint32_t now)       /* noipa: tests call it */
 {

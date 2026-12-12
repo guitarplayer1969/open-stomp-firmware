@@ -100,7 +100,7 @@ static inline int eqd_layout(int t, const float *k, struct eq_band *b, float *le
 
 /* a band's normalised coefficients for CMSIS df2T: b0, b1, b2, -a1, -a2 (a0 = 1). Off, or 0 dB for a peak or
  * shelf: exactly the identity. */
-static inline void eqd_coef(const struct eq_band *b, float fs, float *c)
+static inline __attribute__((optimize("Os"))) void eqd_coef(const struct eq_band *b, float fs, float *c)
 {
     int cut = b->kind == EQB_LCUT || b->kind == EQB_HCUT;
     if (b->off || (!cut && b->db == 0.0f)) { c[0] = 1.0f; c[1] = c[2] = c[3] = c[4] = 0.0f; return; }
@@ -150,7 +150,7 @@ static inline float eqd_mag2(const struct eq_band *b, float A, float W)
 static inline float eqd_tan(float x) { return eqd_sin(x) / eqd_sin(x + 1.57079633f); }
 
 /* the settled response of type t with knobs k (level included), in dB, at n frequencies */
-static inline void eqd_response(int t, const float *k, float fs, const float *hz, int n, float *db)
+static inline __attribute__((optimize("Os"))) void eqd_response(int t, const float *k, float fs, const float *hz, int n, float *db)
 {
     struct eq_band b[EQ_SECT];
     float A[EQ_SECT], t0[EQ_SECT], lvl;

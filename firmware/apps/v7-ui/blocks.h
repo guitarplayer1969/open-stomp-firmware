@@ -10,11 +10,12 @@ static const struct ui_param gate_params[] = {
 };
 /* OD/FX: a Type row, then that type's knobs (stock's names and order; dsp/od_fx.h). Each type keeps its own knob
  * settings (od_k[type]); type 0 is the original drive (drive / tone / mix). */
-#define OD_TYPES 10
+#define OD_TYPES 18
 static const char *od_label(int i)
 {
     static const char *const n[OD_TYPES] = {"Drive", "Red Comp", "RS Comp", "Yellow Dist", "Boost RC", "Boost AC",
-                                            "Red Drive", "Cruncher", "Face Fuzz", "ST Drive"};
+                                            "Red Drive", "Cruncher", "Face Fuzz", "ST Drive", "DS1", "TS9", "BD2",
+                                            "Klone", "Ratt2", "Muff", "Boost", "Timmy"};
     return i >= 0 && i < OD_TYPES ? n[i] : "?";
 }
 #define OD_TYPE {"Type", &od_type, 0, OD_TYPES - 1, 1, UI_LIST, 0, od_label}
@@ -34,10 +35,19 @@ static const struct ui_param od6[] = {OD_TYPE, OD_K(6, 0, "Drive"), OD_K(6, 1, "
 static const struct ui_param od7[] = {OD_TYPE, OD_K(7, 0, "Volume"), OD_K(7, 1, "Tone"), OD_K(7, 2, "Gain")};
 static const struct ui_param od8[] = {OD_TYPE, OD_K(8, 0, "Gain"), OD_K(8, 1, "Tone"), OD_K(8, 2, "Output")};
 static const struct ui_param od9[] = {OD_TYPE, OD_K(9, 0, "Volume"), OD_K(9, 1, "Gain"), OD_K(9, 2, "Filter")};
+static const struct ui_param od10[] = {OD_TYPE, OD_K(10, 0, "Gain"), OD_K(10, 1, "Tone"), OD_K(10, 2, "Volume")};
+static const struct ui_param od11[] = {OD_TYPE, OD_K(11, 0, "Drive"), OD_K(11, 1, "Tone"), OD_K(11, 2, "Level")};
+static const struct ui_param od12[] = {OD_TYPE, OD_K(12, 0, "Level"), OD_K(12, 1, "Tone"), OD_K(12, 2, "Gain")};
+static const struct ui_param od13[] = {OD_TYPE, OD_K(13, 0, "Volume"), OD_K(13, 1, "Drive"), OD_K(13, 2, "Tone")};
+static const struct ui_param od14[] = {OD_TYPE, OD_K(14, 0, "Dist"), OD_K(14, 1, "Filter"), OD_K(14, 2, "Volume")};
+static const struct ui_param od15[] = {OD_TYPE, OD_K(15, 0, "Volume"), OD_K(15, 1, "Tone"), OD_K(15, 2, "Sustain")};
+static const struct ui_param od16[] = {OD_TYPE, OD_K(16, 0, "Gain boost"), OD_K(16, 1, "Volume")};
+static const struct ui_param od17[] = {OD_TYPE, OD_K(17, 0, "Volume"), OD_K(17, 1, "Gain"), OD_K(17, 2, "Bass"), OD_K(17, 3, "Treble")};
 static const struct ui_param *od_rows(int t, uint8_t *n)   /* type t's rows (v58: the copies use them too) */
 {
-    static const struct ui_param *const pages[OD_TYPES] = {drive_params, od1, od2, od3, od4, od5, od6, od7, od8, od9};
-    static const uint8_t count[OD_TYPES] = {4, 3, 3, 3, 5, 5, 4, 4, 4, 4};
+    static const struct ui_param *const pages[OD_TYPES] = {drive_params, od1, od2, od3, od4, od5, od6, od7, od8, od9,
+                                                               od10, od11, od12, od13, od14, od15, od16, od17};
+    static const uint8_t count[OD_TYPES] = {4, 3, 3, 3, 5, 5, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 5};
     if (t < 0 || t >= OD_TYPES) t = 0;
     *n = count[t];
     return pages[t];
@@ -265,42 +275,50 @@ static const struct ui_param *mod_rows(int t, uint8_t *n)
     return pg[t];
 }
 static const struct ui_param *mod_variant(uint8_t *n) { return mod_rows((int)(mod_type + 0.5f), n); }
-LABELS2(dly_label, "Digital", "Analog", "Tape", "Mod", "Reverse")
+LABELS2(dly_label, "Digital", "Analog", "Tape", "Mod", "Reverse", "Vintage digital")
 LABELS2(note_label, "1/4", "Dotted 1/8", "1/8", "1/8 triplet", "1/16")
-#define DLY_TYPE {"Type", &delay_type, 0, 4, 1, UI_LIST, 0, dly_label}
+#define DLY_TYPE {"Type", &delay_type, 0, 5, 1, UI_LIST, 0, dly_label}
 #define DLY_TIME {"Time", &delay_time, 20, 2000, 10, UI_MS, 0, 0}
 #define DLY_NOTE {"Tap note", &delay_note, 0, 4, 1, UI_LIST, 0, note_label}
 #define DLY_FB(t, hi) {"Feedback", &dly_kv[t][0], 0, hi, 0.02f, UI_PCT, 0, 0}
 static const struct ui_param dly0[] = {DLY_TYPE, DLY_TIME, DLY_FB(0, 0.95f), PCT("Mix", &dly_kv[0][1]), DLY_NOTE};
-static const struct ui_param dly1[] = {DLY_TYPE, DLY_TIME, DLY_FB(1, 1.05f), PCT("Mix", &dly_kv[1][1]), PCT("Tone", &dly_kv[1][2]), DLY_NOTE};
+static const struct ui_param dly1[] = {DLY_TYPE, DLY_TIME, DLY_FB(1, 1.05f), PCT("Mix", &dly_kv[1][1]), PCT("Tone", &dly_kv[1][2]),
+                                       PCT("Mod", &dly_kv[1][3]), DLY_NOTE};
 static const struct ui_param dly2[] = {DLY_TYPE, DLY_TIME, DLY_FB(2, 1.05f), PCT("Mix", &dly_kv[2][1]), PCT("Wow/flutter", &dly_kv[2][2]),
                                        PCT("Age", &dly_kv[2][3]), DLY_NOTE};
 static const struct ui_param dly3[] = {DLY_TYPE, DLY_TIME, DLY_FB(3, 0.95f), PCT("Mix", &dly_kv[3][1]), RATE(&dly_kv[3][2], 0.1f, 3),
                                        PCT("Depth", &dly_kv[3][3]), DLY_NOTE};
 static const struct ui_param dly4[] = {DLY_TYPE, DLY_TIME, DLY_FB(4, 0.95f), PCT("Mix", &dly_kv[4][1]), DLY_NOTE};
+static const struct ui_param dly5[] = {DLY_TYPE, DLY_TIME, DLY_FB(5, 0.95f), PCT("Mix", &dly_kv[5][1]), PCT("Grit", &dly_kv[5][2]),
+                                       PCT("Mod", &dly_kv[5][3]), DLY_NOTE};
 static const struct ui_param *dly_rows(int t, uint8_t *n)
 {
-    static const struct ui_param *const pg[5] = {dly0, dly1, dly2, dly3, dly4};
-    static const uint8_t cnt[5] = {5, 6, 7, 7, 5};
-    if (t < 0 || t > 4) t = 0;
+    static const struct ui_param *const pg[6] = {dly0, dly1, dly2, dly3, dly4, dly5};
+    static const uint8_t cnt[6] = {5, 7, 7, 7, 5, 7};
+    if (t < 0 || t > 5) t = 0;
     *n = cnt[t];
     return pg[t];
 }
 static const struct ui_param *dly_variant(uint8_t *n) { return dly_rows((int)(delay_type + 0.5f), n); }
-LABELS2(rev_label, "Room", "Hall", "Plate", "Spring", "Shimmer")
-#define REV_TYPE {"Type", &rev_type, 0, 4, 1, UI_LIST, 0, rev_label}
+LABELS2(rev_label, "Room", "Hall", "Plate", "Spring", "Shimmer", "Cloud")
+#define REV_TYPE {"Type", &rev_type, 0, 5, 1, UI_LIST, 0, rev_label}
+#define REV_LCUT(t) {"Low cut", &rev_kv[t][7], 20, 1000, 0.06f, UI_LCUT, 0, 0}
+#define REV_HCUT(t) {"High cut", &rev_kv[t][8], 1000, 20000, 0.06f, UI_HCUT, 0, 0}
 #define PRE(t) {"Pre-delay", &rev_kv[t][1], 0, 99, 2, UI_MS, 0, 0}
-static const struct ui_param rev0[] = {REV_TYPE, TENTH("Decay", &rev_kv[0][0]), TENTH("Tone", &rev_kv[0][1]), PCT("Mix", &rev_kv[0][2])};
-static const struct ui_param rev1[] = {REV_TYPE, TENTH("Decay", &rev_kv[1][0]), PRE(1), TENTH("Tone", &rev_kv[1][2]), PCT("Mix", &rev_kv[1][3])};
-static const struct ui_param rev2[] = {REV_TYPE, TENTH("Decay", &rev_kv[2][0]), PRE(2), TENTH("Tone", &rev_kv[2][2]), PCT("Mix", &rev_kv[2][3])};
-static const struct ui_param rev3[] = {REV_TYPE, TENTH("Decay", &rev_kv[3][0]), TENTH("Tone", &rev_kv[3][1]), PCT("Mix", &rev_kv[3][2])};
+static const struct ui_param rev0[] = {REV_TYPE, TENTH("Decay", &rev_kv[0][0]), TENTH("Tone", &rev_kv[0][1]), PCT("Mix", &rev_kv[0][2]), REV_LCUT(0), REV_HCUT(0)};
+static const struct ui_param rev1[] = {REV_TYPE, TENTH("Decay", &rev_kv[1][0]), PRE(1), TENTH("Tone", &rev_kv[1][2]), PCT("Mix", &rev_kv[1][3]), REV_LCUT(1), REV_HCUT(1)};
+static const struct ui_param rev2[] = {REV_TYPE, TENTH("Decay", &rev_kv[2][0]), PRE(2), TENTH("Tone", &rev_kv[2][2]), PCT("Mix", &rev_kv[2][3]), REV_LCUT(2), REV_HCUT(2)};
+static const struct ui_param rev3[] = {REV_TYPE, TENTH("Decay", &rev_kv[3][0]), TENTH("Tone", &rev_kv[3][1]), PCT("Mix", &rev_kv[3][2]), REV_LCUT(3), REV_HCUT(3)};
 static const struct ui_param rev4[] = {REV_TYPE, TENTH("Decay", &rev_kv[4][0]), PCT("Shimmer", &rev_kv[4][1]), TENTH("Tone", &rev_kv[4][2]),
-                                       PCT("Mix", &rev_kv[4][3])};
+                                       PCT("Mix", &rev_kv[4][3]), REV_LCUT(4), REV_HCUT(4)};
+static const struct ui_param rev5[] = {REV_TYPE, TENTH("Decay", &rev_kv[5][0]), PRE(5), PCT("Mix", &rev_kv[5][3]),
+                                       TENTH("Tone", &rev_kv[5][2]), TENTH("Low end", &rev_kv[5][4]),
+                                       PCT("Diffusion", &rev_kv[5][5]), PCT("Mod", &rev_kv[5][6]), REV_LCUT(5), REV_HCUT(5)};   /* BigSky's order */
 static const struct ui_param *rev_rows(int t, uint8_t *n)
 {
-    static const struct ui_param *const pg[5] = {rev0, rev1, rev2, rev3, rev4};
-    static const uint8_t cnt[5] = {4, 5, 5, 4, 5};
-    if (t < 0 || t > 4) t = 0;
+    static const struct ui_param *const pg[6] = {rev0, rev1, rev2, rev3, rev4, rev5};
+    static const uint8_t cnt[6] = {6, 7, 7, 6, 7, 10};
+    if (t < 0 || t > 5) t = 0;
     *n = cnt[t];
     return pg[t];
 }
