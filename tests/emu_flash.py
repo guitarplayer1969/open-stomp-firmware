@@ -1339,6 +1339,13 @@ if "command" in sym and "accept_upload" in sym:
     setf("ptempo_bpm", 107.0); call("fs_scope_sync"); tb107 = rd(sym["tap_beat"]); pb107 = getf("ptempo_bpm")
     check("app (custom): a typed preset tempo is exact: 100 BPM over a tapped 101 gives 600 ms and stays 100; 107 stays 107",
           (tb100, pb100, pb107) == (600, 100.0, 107.0) and 60000 / tb107 > 106.5, f"{tb100} {pb100} {tb107} {pb107}")
+    setf("ptempo_bpm", 100.0); call("fs_scope_sync")
+    mu.mem_write(sym["s_fs_r"], struct.pack("<f", 10.0))                                     # (the right footswitch taps)
+    for t_ in (70000, 70500, 71000, 71500):
+        wr(sym["main_ms"], t_); call("fs_action", 1)
+    tbt = rd(sym["tap_beat"]); pbt = getf("ptempo_bpm")
+    check("app (custom): tapping 120 BPM moves the live tempo (500 ms) but leaves the preset's own tempo at 100 (changed only on its page)",
+          tbt == 500 and pbt == 100.0, f"{tbt} {pbt}")
     call("ctl_scene_go", 0, 0, 0)                          # (put it all back for the checks that follow)
     for k_, v_ in sv_.items(): setf(k_, v_)
     wf(sym["preset_scn"], sv_scn); wr(sym["tap_beat"], sv_bt); call("fs_scope_sync"); call("dly_sync_poll"); call("scenes_reset")

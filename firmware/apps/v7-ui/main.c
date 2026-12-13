@@ -3502,7 +3502,7 @@ static void tempo_set(uint32_t beat, int show)             /* a beat in ms (100.
 {
     tap_beat = beat;
     dly_hold = 0;
-    if (ptempo_on > 0.5f) { uint32_t bp = BEAT_BPM(beat); ptempo_bpm = bp < 40u ? 40.0f : bp > 240u ? 240.0f : (float)bp; }   /* (the preset's own tempo) */
+    /* (custom: a tap or the MIDI clock moves the live tempo only; the preset's own tempo changes only when it is edited on the Preset page) */
     fxmods_bpm = 60000.0f / (float)tap_beat;               /* v77: the modules' tempo */
     dly_sync_poll();                                       /* (build 92: the delays set to Tempo; Own ones are left alone) */
     if (show) tempo_show();
