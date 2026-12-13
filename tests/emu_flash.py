@@ -588,7 +588,7 @@ if "command" in sym and "accept_upload" in sym:
     check("app: keys[] found (v33's 96 + Mod type and 29 knobs, Delay type, note and 13, Reverb type and 15; v39 cab cuts; "
           "v58: the free chain and the copies' 84; v60e: the Wah's 6; v73: amp_mode, cab_len; build 83: the Split's 6, rows 15, "
           "Stereo / Mono 11; build 86: delay_sync; build 92: p_vol)",
-          len(keyaddr) == 258 + 54 + 34 + 9 and "p_vol" in keyaddr and "delay_sync" in keyaddr and "split_pan_b" in keyaddr and "row_wah" in keyaddr and "mono_rev2" in keyaddr and "od_m7" in keyaddr and "rev2_k7" in keyaddr and "amp_mode" in keyaddr and "cab_len" in keyaddr and "pos_wah" in keyaddr and "wah_level" in keyaddr and "chain_free" in keyaddr and "rev2_k3" in keyaddr and "eq3_k15" in keyaddr and "pos_delay3" in keyaddr
+          len(keyaddr) == 258 + 54 + 34 + 10 and "p_vol" in keyaddr and "delay_sync" in keyaddr and "split_pan_b" in keyaddr and "row_wah" in keyaddr and "mono_rev2" in keyaddr and "od_m7" in keyaddr and "rev2_k7" in keyaddr and "amp_mode" in keyaddr and "cab_len" in keyaddr and "pos_wah" in keyaddr and "wah_level" in keyaddr and "chain_free" in keyaddr and "rev2_k3" in keyaddr and "eq3_k15" in keyaddr and "pos_delay3" in keyaddr
           and "cab_lcut" in keyaddr and "cab_hcut" in keyaddr and "shim_mix" in keyaddr and "env_mode" in keyaddr and "tape_age" in keyaddr and "rev_mix" in keyaddr and "stdrive_filter" in keyaddr and "eq10_level" in keyaddr
           and "eq_bass" in keyaddr and "eq_mid_hz" in keyaddr, f"({len(keyaddr)})")
     # power-on defaults, as main() records them (v58: after the copies get their types' defaults; then their UI table)
@@ -898,20 +898,20 @@ if "command" in sym and "accept_upload" in sym:
     # Guitar edits mix_gtr, its bottom shows Off; HOME back to Settings; the Mixer button action opens it from Home
     mdef = (fl(sym["s_mix_gtr"]), fl(sym["s_meters"]))                  # (the settings' defaults: 0 dB, Off)
     call("ui_sys_button"); call("ui_input", 1, 0, 0); call("ui_input", 0, 1, 0); mx0 = ustr()
-    call("ui_input", 1, 0, 0); call("ui_input", 0, 1, 0); mxe = ustr()
+    call("ui_input", 2, 0, 0); call("ui_input", 0, 1, 0); mxe = ustr()                 # (custom: Guitar is the third row: This scene is the second)
     for _ in range(3): call("ui_input", -1, 0, 0)
     call("ui_input", 0, 1, 0); mg3 = fl(sym["s_mix_gtr"])
     for _ in range(5): call("ui_input", 1, 0, 0)
     mxr = ustr(); call("ui_input", 0, 0, 1); mxb = ustr(); call("ui_input", 0, 0, 1)
     wf(sym["s_mix_gtr"], 0.0)
-    mrows = [bytes(mu.mem_read(rd(sym["p_mixer"] + 28 * i_), 16)).split(b"\0")[0].decode() for i_ in range(6)]
+    mrows = [bytes(mu.mem_read(rd(sym["p_mixer"] + 28 * i_), 16)).split(b"\0")[0].decode() for i_ in range(7)]
     call("bind_fire", 14); mxf = ustr(); call("ui_input", 0, 0, 1); mxh = ustr()
     call("menu_do", 6); mxt = ustr(); call("ui_input", 0, 0, 1)          # (the Tiny Stomp's menu row)
     check("app (build 92): Settings > Mixer opens its page (This preset, Guitar, Playback, Looper, Drums, Level meters); "
           "Guitar edits mix_gtr; HOME back to Settings; the Mixer button action and the Tiny's menu row open it; "
           "Guitar 0 dB and Level meters Off by default",
-          mdef == (0.0, 0.0) and mxt == "Mixer:0" and mx0 == "Mixer:0" and mxe == "Mixer:1:edit" and mg3 == -3.0 and mxr == "Mixer:5" and mxb == "settings:1"
-          and mrows == ["This preset", "Guitar", "Playback", "Looper", "Drums", "Level meters"] and mxf == "Mixer:0"
+          mdef == (0.0, 0.0) and mxt == "Mixer:0" and mx0 == "Mixer:0" and mxe == "Mixer:2:edit" and mg3 == -3.0 and mxr == "Mixer:6" and mxb == "settings:1"
+          and mrows == ["This preset", "This scene", "Guitar", "Playback", "Looper", "Drums", "Level meters"] and mxf == "Mixer:0"
           and mxh.startswith("home"), f"{mdef} {mxt} {mx0} {mxe} {mg3} {mxr} {mxb} {mrows} {mxf} {mxh}")
     # the EQ block: Type (a list, its own controls per type), a Graphic 10 band
     et, eg10 = sym["eq_type"], sym["eq_g10"]

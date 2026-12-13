@@ -404,6 +404,7 @@ static const char *cab_model_label(int g) { return pk_model_label(&pk_ir, g); }
 static const char *cab_var_label(int v) { return pk_variant_label(&pk_ir, v); }
 
 static volatile float delay_on = 0, delay_time = 350, level = 0;
+static volatile float scn_lvl = 0;                          /* custom: the scene's own level, dB (the Mixer's This scene): a scene key, added to This preset */
 static volatile float p_vol = 0;                            /* build 92 (#19): the preset's own volume, dB (the Mixer's
                                                               This preset): the chain's output and USB's Processed */
 /* chain order: position of each block instance, by id (blocks.h order = DSP_BLOCKS ids, then v58's extra copies;
@@ -638,7 +639,7 @@ static void proc(const float *in, float *out_l, float *out_r, int n)
                                0, {0}, 0, {0}, 0, {0}, 0, {0}, 0, {0},     /* (EQ, global EQ, mod / delay / reverb: below) */
                                cab_lcut, cab_hcut, 0, {0}, {{0, 0, {0}}}, 0, amp_light_run,
                                two ? 1.0f : 0.0f, two ? out_r : 0, two ? rec_tap_r : 0, {{0}}, {0}, {0},
-                               (uint8_t)(s_tails + 0.5f), p_vol, mo ? mtr_pk : 0};   /* (mk, row, st_mono: below; build 92:
+                               (uint8_t)(s_tails + 0.5f), p_vol + scn_lvl, mo ? mtr_pk : 0};   /* (mk, row, st_mono: below; build 92:
                                                               the preset's volume, the meters) */
         for (int b = 0; b < 4; b++)                        /* v77: installed modules' knobs on the main blocks */
             for (int j = 0; j < OSFX_MAX_KNOBS; j++) p.mk[b][j] = mk[b][j];
@@ -1030,6 +1031,7 @@ static const struct { const char *key; volatile float *v; float lo, hi; uint8_t 
     XKEY("delay2", 6, 6), XKEY("delay2", 6, 7), XKEY("delay3", 7, 6), XKEY("delay3", 7, 7),
     XKEY("rev2", 8, 4), XKEY("rev2", 8, 5), XKEY("rev2", 8, 6), XKEY("rev2", 8, 7),
     {"p_vol", &p_vol, -24, 12, 0},                         /* build 92 (#19): This preset (older presets: 0 dB) */
+    {"scn_lvl", &scn_lvl, -12, 12, 0},                     /* custom: This scene (a scene key: each scene keeps its own; 0 dB when missing) */
 };
 /* v77: a block's type: a factory index (as the key's range says) or an installed module's number (exact in a float) */
 static int type_key(unsigned k)
@@ -1699,14 +1701,15 @@ static const struct ui_block drums_page = {"Drums", &s_dr_run, p_drums, 4, RGB56
  * others stay in their own groups too. */
 static const struct ui_param p_mixer[] = {
     {"This preset", &p_vol, -24, 12, 0.5f, UI_DBH, 0, 0},
+    {"This scene", &scn_lvl, -12, 12, 0.5f, UI_DBH, 0, 0},   /* custom: each scene's own level (Fractal style) */
     {"Guitar", &s_mix_gtr, -40, 6, 1, UI_DBOFF, 0, 0},
     {"Playback", &s_play, 0, 1, 0.05f, UI_PCT, 0, 0},
     {"Looper", &s_loop_level, -12, 6, 1, UI_DB, 0, 0},
     {"Drums", &s_dr_level, -24, 6, 1, UI_DB, 0, 0},
     {"Level meters", &s_meters, 0, 1, 1, UI_ONOFF, 0, 0},
 };
-static const int8_t mixer_mtr[] = {UI_MTR_OUT, UI_MTR_OUT, UI_MTR_PLAY, UI_MTR_LOOP, UI_MTR_DRUMS, -1};
-static const struct ui_block mixer_page = {"Mixer", 0, p_mixer, 6, 0, 0, 0, 0, 0, 0};
+static const int8_t mixer_mtr[] = {UI_MTR_OUT, UI_MTR_OUT, UI_MTR_OUT, UI_MTR_PLAY, UI_MTR_LOOP, UI_MTR_DRUMS, -1};
+static const struct ui_block mixer_page = {"Mixer", 0, p_mixer, 7, 0, 0, 0, 0, 0, 0};
 static const struct ui_param g_tuner[] = {
     {"Output while tuning", &s_tun_out, 0, 1, 1, UI_LIST, 0, lab_tun_out},
     {"Reference A4", &s_tun_ref, 430, 450, 1, UI_LIST, 0, lab_hz},
