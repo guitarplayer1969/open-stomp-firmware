@@ -742,39 +742,32 @@ static void dsp_process_(const float *in, float *out, int n, const struct dsp_pa
     if (d0 != 1.0f || d1 != 1.0f)                                           /* fade the chain's input too, so every block's */
         for (int i = 0; i < n; i++) pre[i] *= d0 + (d1 - d0) * (float)(i + 1) * c.inv;   /* input glides */
     /* build 92: the meters (p->meter): pk follows the signal; an instance's input is what the one before it left */
-    float *mt = p->meter, pk = mt ? sig_peak(n) : 0.0f;
+    float *mt = p->meter;   /* (custom: only the chain's output is measured: the overall meter; no per-block bars) */
     for (int k = 0; k < chain_len; k++) {
         if (chain[k] == DSP_X0 + DSP_SPLIT) {              /* build 83: its rows, then the Merge */
             uint32_t t = cyc_now();
             int e = split_begin(k, c), sb = chain[k];
             prof_cur[sb] += cyc_now() - t;
-            if (mt) mtr_up(mt, DSP_MTR_IN(sb), pk);
             if (e > 0) {
-                float ps = mt ? peak(pre, n, 0.0f) : 0.0f;  /* (each row starts from the Split's input) */
                 for (int r = 1; r <= 2; r++) {
                     if (r == 2) split_row_b(c);
-                    pk = ps;
                     for (int j = k + 1; j < e; j++) {
                         if (chrow[j] != r) continue;
                         t = cyc_now(); run_inst(chain[j], c); prof_cur[chain[j]] += cyc_now() - t;
-                        if (mt) { mtr_up(mt, DSP_MTR_IN(chain[j]), pk); pk = sig_peak(n); mtr_up(mt, DSP_MTR_OUT(chain[j]), pk); }
                     }
                 }
                 t = cyc_now(); split_end(c); prof_cur[sb] += cyc_now() - t;
-                if (mt) pk = sig_peak(n);
             }
-            if (mt) mtr_up(mt, DSP_MTR_OUT(sb), pk);
             k = (e > 0 ? e : -e) - 1;
             continue;
         }
         uint32_t t = cyc_now(); run_inst(chain[k], c); prof_cur[chain[k]] += cyc_now() - t;
-        if (mt) { mtr_up(mt, DSP_MTR_IN(chain[k]), pk); pk = sig_peak(n); mtr_up(mt, DSP_MTR_OUT(chain[k]), pk); }
     }
     fx_flags = fx_flags_tail = 0;
     /* build 92: the preset's volume (1 exactly at 0 dB: the output as before, sample for sample) */
     float v0 = s_vol, v1 = glide(v0, p->vol_db == 0.0f ? 1.0f : osm::pow10(clampf(p->vol_db, -60.0f, 24.0f) * 0.05f), c.k_ctl);
     s_vol = v1;
-    if (mt) mtr_up(mt, DSP_MTR_CHAIN, pk * v1);
+    if (mt) mtr_up(mt, DSP_MTR_CHAIN, sig_peak(n) * v1);
     if (st) { stereo_end(out, n, p, c, d1, o0, o1, v0, v1); return; }
 
     if (p->tap) {                                          /* before the level, with the output's duck */

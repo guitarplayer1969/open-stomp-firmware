@@ -2526,13 +2526,6 @@ __attribute__((noipa)) static char *meters_status(char *o)
     static const uint8_t lvk[5] = {MTR_IN, DSP_MTR_CHAIN, MTR_PLAY, MTR_LOOP, MTR_DRUMS};
     o = put(o, " lv=");
     for (int i = 0; i < 5; i++) { if (i) *o++ = ','; o = mtr_db(o, mtr.db[lvk[i]]); }
-    o = put(o, " lvb=");
-    for (int k = 0, cn = chain_len; k < cn; k++) {
-        int b = chain_list[k];
-        if (k) *o++ = ',';
-        o = put(o, chain_name[b]); *o++ = ':';
-        o = mtr_db(o, mtr.db[DSP_MTR_IN(b)]); *o++ = ':'; o = mtr_db(o, mtr.db[DSP_MTR_OUT(b)]);
-    }
     *o = 0;
     return o;
 }

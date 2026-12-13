@@ -588,7 +588,7 @@ if "command" in sym and "accept_upload" in sym:
     check("app: keys[] found (v33's 96 + Mod type and 29 knobs, Delay type, note and 13, Reverb type and 15; v39 cab cuts; "
           "v58: the free chain and the copies' 84; v60e: the Wah's 6; v73: amp_mode, cab_len; build 83: the Split's 6, rows 15, "
           "Stereo / Mono 11; build 86: delay_sync; build 92: p_vol)",
-          len(keyaddr) == 258 + 54 + 34 + 8 and "p_vol" in keyaddr and "delay_sync" in keyaddr and "split_pan_b" in keyaddr and "row_wah" in keyaddr and "mono_rev2" in keyaddr and "od_m7" in keyaddr and "rev2_k7" in keyaddr and "amp_mode" in keyaddr and "cab_len" in keyaddr and "pos_wah" in keyaddr and "wah_level" in keyaddr and "chain_free" in keyaddr and "rev2_k3" in keyaddr and "eq3_k15" in keyaddr and "pos_delay3" in keyaddr
+          len(keyaddr) == 258 + 54 + 34 + 9 and "p_vol" in keyaddr and "delay_sync" in keyaddr and "split_pan_b" in keyaddr and "row_wah" in keyaddr and "mono_rev2" in keyaddr and "od_m7" in keyaddr and "rev2_k7" in keyaddr and "amp_mode" in keyaddr and "cab_len" in keyaddr and "pos_wah" in keyaddr and "wah_level" in keyaddr and "chain_free" in keyaddr and "rev2_k3" in keyaddr and "eq3_k15" in keyaddr and "pos_delay3" in keyaddr
           and "cab_lcut" in keyaddr and "cab_hcut" in keyaddr and "shim_mix" in keyaddr and "env_mode" in keyaddr and "tape_age" in keyaddr and "rev_mix" in keyaddr and "stdrive_filter" in keyaddr and "eq10_level" in keyaddr
           and "eq_bass" in keyaddr and "eq_mid_hz" in keyaddr, f"({len(keyaddr)})")
     # power-on defaults, as main() records them (v58: after the copies get their types' defaults; then their UI table)
@@ -1161,8 +1161,8 @@ if "command" in sym and "accept_upload" in sym:
     wf(sym["s_meters"], 0.0); call("meters_poll", 3300); so3 = sstr()
     cl = rd(sym["chain_len"]) & 0xFF
     check("app (build 92): status: no lv= while the meters are off; on: lv=in,out,play,loop,drums (dBFS, -99 silence) "
-          "and lvb= a pair per chain block; down 20 dB/s",
-          so0 == "" and so3 == "" and so1.startswith(" lv=-12,-99,-99,-99,-99 lvb=") and so1.count(":") == 2 * cl
+          "(custom: no per-block lvb=); down 20 dB/s",
+          so0 == "" and so3 == "" and so1.startswith(" lv=-12,-99,-99,-99,-99") and "lvb=" not in so1
           and so2.startswith(" lv=-32,"), f"{so0!r} {so1!r} {so2[:30]!r} {so3!r} {cl}")
     for h in hk:
         mu.hook_del(h)

@@ -544,16 +544,12 @@ int main()
         check("meters on: the output and the tap as without them, bit for bit", rm.l == r0.l && rm.tl == r0.tl, 0);
         double pin = 0, pout = 0;                          /* (the meters hold the peaks since they came on) */
         for (size_t i = 4800; i < in.size(); i++) { pin = std::fmax(pin, std::fabs(in[i])); pout = std::fmax(pout, std::fabs(r0.l[i])); }
-        bool untouched = true;
+        bool untouched = true;                             /* (custom: only the chain's output is measured: no per-block bars) */
         for (int i = 0; i < DSP_INST; i++)
-            if (i != 4 && i != 6 && (mt[DSP_MTR_IN(i)] != 0 || mt[DSP_MTR_OUT(i)] != 0)) { untouched = false; printf("  instance %d metered\n", i); }
-        printf("  meters: EQ in %.4f out %.4f, Delay in %.4f out %.4f, chain %.4f (input %.4f, output / level %.4f)\n",
-               mt[DSP_MTR_IN(4)], mt[DSP_MTR_OUT(4)], mt[DSP_MTR_IN(6)], mt[DSP_MTR_OUT(6)], mt[DSP_MTR_CHAIN], pin, pout / 0.5);
-        check("meters: the EQ's input is the chain's (the input, 0.2 dB: the DC blocker), the Delay's input the EQ's output; the chain's "
-              "output the Delay's; the level after it; blocks not in the chain untouched",
-              std::fabs(mt[DSP_MTR_IN(4)] / pin - 1) < 0.02 && mt[DSP_MTR_IN(6)] == mt[DSP_MTR_OUT(4)] &&
-              mt[DSP_MTR_CHAIN] == mt[DSP_MTR_OUT(6)] && std::fabs(mt[DSP_MTR_CHAIN] / (pout / 0.5) - 1) < 0.01 && untouched,
-              mt[DSP_MTR_CHAIN]);
+            if (mt[DSP_MTR_IN(i)] != 0 || mt[DSP_MTR_OUT(i)] != 0) { untouched = false; printf("  instance %d metered\n", i); }
+        printf("  meters: chain %.4f (input %.4f, output / level %.4f)\n", mt[DSP_MTR_CHAIN], pin, pout / 0.5);
+        check("meters: the chain's output is the level after the preset volume; no block is metered on its own",
+              std::fabs(mt[DSP_MTR_CHAIN] / (pout / 0.5) - 1) < 0.01 && untouched, mt[DSP_MTR_CHAIN]);
         dsp_params v = q;
         v.vol_db = -6.0206f;
         Two r6 = run2(in, v, 0);
