@@ -1,4 +1,4 @@
-# Custom build 94: Open Stomp 1.1.0 (build 92) plus our quality-of-life changes
+# Custom build 95: Open Stomp 1.1.0 (build 92) plus our quality-of-life changes
 
 Personal build, not an official release. Based on JackMechem's (Frank's) Open Stomp 1.1.0, GPL-3.0. Branch
 `custom-qol-on-1.1.0` (local until pushed). The build number shows in Settings > Info > Firmware.
@@ -7,6 +7,8 @@ Personal build, not an official release. Based on JackMechem's (Frank's) Open St
 - **Per-preset tempo.** A preset can keep its own BPM (Preset page > Tempo, "Not set" at the bottom: the tempo carries over).
   Loading the preset sets that tempo first; Frank's Delay Sync then sets the times of the delays that are on Tempo (a delay on
   Own keeps its time). Tapping a tempo also updates the preset's BPM while its own tempo is on.
+- **Per-scene level.** Settings > Mixer > This scene (-12 to +12 dB, 0.5 dB steps) is saved with each scene and added to Frank's
+  This preset volume; changes glide, so a scene change does not click.
 - **Per-preset footswitch jobs** and long-press jobs, Delay next subdivision, preset range, Scenes Used.
 - **One splash for tap tempo and scene change:** the BPM big, "BPM - SCENE n" under it, a line per delay (type, note, ms).
 - **Three-letter capitalised tile labels** in the biggest type that fits.
@@ -19,8 +21,7 @@ Personal build, not an official release. Based on JackMechem's (Frank's) Open St
   meter and the status line's lv= stay.
 
 ## Not included
-Preset Level and per-scene levels (his This preset volume covers the preset; a per-scene level on the Mixer is planned), block
-output levels, Freeze, pitch effects, and our drives and effects as built-in blocks (they are separate .osfx modules).
+Block output levels, Freeze, pitch effects, and our drives and effects as built-in blocks (they are separate .osfx modules).
 
 ## Checked
 The desktop checks and emulator suites pass (run_all). fxdsp_check and modfx_check need qemu-system-arm, not available on the
@@ -28,4 +29,5 @@ build machine, so they did not run. stompflash check needs the pedal's own flash
 real pedal.
 
 ## Earlier builds
+Build 94: the same without the per-scene level.
 - Build 83: Frank's 1.1.0-beta.1 (build 82) plus our changes (branch `custom-qol-on-beta1`).
