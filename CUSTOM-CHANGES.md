@@ -1,4 +1,4 @@
-# Custom build 96: Open Stomp 1.1.0 (build 92) plus our quality-of-life changes
+# Custom build 97: Open Stomp 1.1.0 (build 92) plus our quality-of-life changes
 
 Personal build, not an official release. Based on JackMechem's (Frank's) Open Stomp 1.1.0, GPL-3.0. Branch
 `custom-qol-on-1.1.0` (local until pushed). The build number shows in Settings > Info > Firmware.
@@ -12,6 +12,9 @@ Personal build, not an official release. Based on JackMechem's (Frank's) Open St
 - **Scene switch follows the preset's tempo at once.** The delays on Sync: Tempo take the tempo the moment a scene is
   switched in, so the splash shows the right times and no scene needs its own tap. (Build 95 showed the scene's old saved
   time for a moment first.)
+- **Exact preset tempo.** A tempo typed on the Preset page now takes effect exactly (100 stays 100; before, it was ignored when
+  the live tempo was within 1 BPM, e.g. a tap that left 101). Beat-to-BPM is rounded the same way everywhere (splash, bar,
+  Preset page), so a tapped tempo no longer shows one BPM low.
 - **Per-preset footswitch jobs** and long-press jobs, Delay next subdivision, preset range, Scenes Used.
 - **One splash for tap tempo and scene change:** the BPM big, "BPM - SCENE n" under it, a line per delay (type, note, ms).
 - **Three-letter capitalised tile labels** in the biggest type that fits.
@@ -32,6 +35,7 @@ build machine, so they did not run. stompflash check needs the pedal's own flash
 real pedal.
 
 ## Earlier builds
+Build 96: a scene switch recomputes the delays on Tempo at once (the splash showed the scene's old time first in build 95).
 Build 95: the same, but a scene switch briefly showed the scene's saved delay time before the tempo took over.
 Build 94: the same without the per-scene level.
 - Build 83: Frank's 1.1.0-beta.1 (build 82) plus our changes (branch `custom-qol-on-beta1`).

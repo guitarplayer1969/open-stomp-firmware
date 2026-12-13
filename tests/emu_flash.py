@@ -1334,6 +1334,11 @@ if "command" in sym and "accept_upload" in sym:
     call("ctl_scene_go", 2, 0, 0); sw2 = getf("delay_ms"); bt2 = rd(sym["tap_beat"])
     check("app (custom): a scene switch: the delay on Tempo is at the preset's tempo (100 BPM, dotted 1/8 = 450 ms) in every "
           "scene at once, and the tempo is the same in all", (sw1, sw2, bt1, bt2) == (450.0, 450.0, 600, 600), f"{sw1} {sw2} {bt1} {bt2}")
+    setf("ptempo_bpm", 90.0); call("fs_scope_sync"); wr(sym["tap_beat"], 594)                 # (a tap left 101 BPM) then 100 is typed
+    setf("ptempo_bpm", 100.0); call("fs_scope_sync"); tb100 = rd(sym["tap_beat"]); pb100 = getf("ptempo_bpm")
+    setf("ptempo_bpm", 107.0); call("fs_scope_sync"); tb107 = rd(sym["tap_beat"]); pb107 = getf("ptempo_bpm")
+    check("app (custom): a typed preset tempo is exact: 100 BPM over a tapped 101 gives 600 ms and stays 100; 107 stays 107",
+          (tb100, pb100, pb107) == (600, 100.0, 107.0) and 60000 / tb107 > 106.5, f"{tb100} {pb100} {tb107} {pb107}")
     call("ctl_scene_go", 0, 0, 0)                          # (put it all back for the checks that follow)
     for k_, v_ in sv_.items(): setf(k_, v_)
     wf(sym["preset_scn"], sv_scn); wr(sym["tap_beat"], sv_bt); call("fs_scope_sync"); call("dly_sync_poll"); call("scenes_reset")

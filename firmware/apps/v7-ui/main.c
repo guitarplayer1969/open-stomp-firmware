@@ -107,6 +107,9 @@ static volatile float mod_on = 0, mod_type = 0, rev_on = 0, rev_type = 0, delay_
 static volatile float preset_scn = 4;                                   /* b83: scenes used: next / previous scene cycles 1..this (per preset) */
 static volatile float s_scn_splash = 1;                                  /* b85: Settings: the scene splash */
 static volatile float pfs_on = 0, pfs_mode = 4, pfs_l = 10, pfs_r = 8, pfs_hl = 0, pfs_hr = 0, ptempo_on = 1, ptempo_bpm = 39;   /* (b91: a preset keeps its own tempo by default; 39 = not set: the tempo carries over) */
+__attribute__((noinline)) static uint32_t bpm_beat(uint32_t x) { return (60000u + x / 2u) / x; }   /* custom: a beat in ms <-> BPM, always rounded (a tap and a typed BPM agree) */
+#define BEAT_BPM(b) bpm_beat(b)
+#define BPM_BEAT(n) bpm_beat(n)
 static volatile float delay_sync = 0;                      /* build 86: Sync: 0 Tempo (time = tempo x Tap note), 1 Own */
 static volatile float s_dly_keep = 0;                      /* build 86: 1: a load keeps its delays' saved times (as before) */
 static int dly_hold;                                       /* (s_dly_keep: since the load, until the next tap or clock) */
@@ -1974,7 +1977,7 @@ static void fs_load_hook(int after)
         fs_own = 1;
         if (pfs_mode < 3.5f) s_fs_mode = (float)sidx(&pfs_mode);
     }
-    if (ptempo_on > 0.5f && ptempo_bpm >= 39.5f) tempo_set(60000u / (uint32_t)(ptempo_bpm + 0.5f), 0);   /* (b91: not set: the tempo carries over) */
+    if (ptempo_on > 0.5f && ptempo_bpm >= 39.5f) tempo_set(BPM_BEAT((uint32_t)(ptempo_bpm + 0.5f)), 0);   /* (b91: not set: the tempo carries over) */
 }
 __attribute__((noipa)) static void fs_scope_sync(void)     /* every main-loop pass: the scope row changed; edits are mirrored */
 {
@@ -1989,8 +1992,8 @@ __attribute__((noipa)) static void fs_scope_sync(void)     /* every main-loop pa
     if (ptempo_bpm != bpm_seen) {
         bpm_seen = ptempo_bpm;
         if (ptempo_on > 0.5f && ptempo_bpm >= 39.5f) {
-            int cur = tap_beat ? (int)(60000u / tap_beat) : 0, want = (int)(ptempo_bpm + 0.5f);
-            if (cur - want > 1 || want - cur > 1) tempo_set(60000u / (uint32_t)want, 0);
+            int cur = tap_beat ? (int)BEAT_BPM(tap_beat) : 0, want = (int)(ptempo_bpm + 0.5f);
+            if (cur != want) tempo_set(BPM_BEAT((uint32_t)want), 0);      /* (custom: exact, both ways rounded: 100 stays 100) */
         }
     }
 }
@@ -2054,7 +2057,7 @@ __attribute__((noipa)) static void prefs_apply(void)       /* every main-loop pa
     struct ui_prefs p = {(uint8_t)sidx(&s_name_size), (uint8_t)sidx(&s_tiles), s_bar > 0.5f, s_dsp > 0.5f,
                          (uint8_t)sidx(&s_battery), msg_ticks_tab[sidx(&s_msg) & 3], (uint8_t)sidx(&s_accel),
                          sidx(&s_hold) > 0, (uint8_t)sidx(&s_list_load), (uint8_t)sidx(&s_module), s_wrap > 0.5f,
-                         {(uint8_t)fs_job(0), (uint8_t)fs_job(1)}, (uint16_t)(tap_beat ? 60000u / tap_beat : 0u),
+                         {(uint8_t)fs_job(0), (uint8_t)fs_job(1)}, (uint16_t)(tap_beat ? BEAT_BPM(tap_beat) : 0u),
                          /* Home's scene boxes: always (Settings), or once the preset has scenes, one is in use, or a
                           * footswitch picks them */
                          (uint8_t)(s_show_scn < 0.5f || fs_job(0) >= FS_SCENE_PREV || fs_job(1) >= FS_SCENE_PREV
@@ -2090,7 +2093,7 @@ __attribute__((noipa)) static void prefs_apply(void)       /* every main-loop pa
     if (tap_beat != t_tap) {
         t_tap = tap_beat;
         if (follow && tap_beat) {
-            uint32_t b = (60000u + tap_beat / 2u) / tap_beat;
+            uint32_t b = BEAT_BPM(tap_beat);
             s_dr_bpm = t_bpm = (float)(b < 40u ? 40u : b > 240u ? 240u : b);
             for (unsigned k = 0; k < NSKEYS; k++)          /* (not a change to save: taps, MIDI clock would write the
                                                               flash each time; it goes with the next save) */
@@ -3493,13 +3496,13 @@ static void tempo_show(void)                             /* b88: the tempo reado
         o = put(fmt_u(put(o, ", "), (uint32_t)(b == 6 ? delay_time : xk[x][4])), " ms");
     }
     *o = 0;
-    ui_tempo(tap_beat ? 60000u / tap_beat : 0u, scene_cur + 1, tx);
+    ui_tempo(tap_beat ? BEAT_BPM(tap_beat) : 0u, scene_cur + 1, tx);
 }
 static void tempo_set(uint32_t beat, int show)             /* a beat in ms (100..2000): the delays on Tempo follow (their Sync) */
 {
     tap_beat = beat;
     dly_hold = 0;
-    if (ptempo_on > 0.5f) { uint32_t bp = 60000u / beat; ptempo_bpm = bp < 40u ? 40.0f : bp > 240u ? 240.0f : (float)bp; }   /* (the preset's own tempo) */
+    if (ptempo_on > 0.5f) { uint32_t bp = BEAT_BPM(beat); ptempo_bpm = bp < 40u ? 40.0f : bp > 240u ? 240.0f : (float)bp; }   /* (the preset's own tempo) */
     fxmods_bpm = 60000.0f / (float)tap_beat;               /* v77: the modules' tempo */
     dly_sync_poll();                                       /* (build 92: the delays set to Tempo; Own ones are left alone) */
     if (show) tempo_show();
@@ -4206,7 +4209,7 @@ int main(void)
                 o = put(o, " ble_lost="); o = fmt_u(o, ble_st.lost);
                 o = put(o, ble_host() ? " ble_host=1" : " ble_host=0");   /* v48: the Manager over Bluetooth */
             }
-            o = put(o, " bpm="); o = fmt_u(o, tap_beat ? (60000u + tap_beat / 2u) / tap_beat : 0u);
+            o = put(o, " bpm="); o = fmt_u(o, tap_beat ? BEAT_BPM(tap_beat) : 0u);
             o = put(o, " scene="); o = fmt_u(o, (uint32_t)scene_cur + 1);   /* v42 */
             {                                              /* v45 */
                 static const char *const ls[5] = {"empty", "rec", "play", "dub", "stop"};
