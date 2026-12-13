@@ -6,12 +6,14 @@ Home is where the pedal starts, and where HOME brings you back to: the preset yo
 
 From top to bottom:
 
-- **Status bar**: the preset number (on other pages, its name too). A preset with unsaved changes shows an orange
-  **\*** after its name. On the right: **DSP** load in
-  percent (red from 90 %), the drum tempo with a dot on each beat while the drums play, a USB symbol while a computer is
-  connected, a Bluetooth logo while a Bluetooth MIDI device is connected, a bolt while charging, and the battery.
-  On other pages the status bar also shows the preset name.
-- **Preset name** in large letters. To its right, a **gear** that opens the Preset page.
+- **Status bar**: the preset number (on other pages, its name too; **No preset** when none is loaded). A preset with
+  unsaved changes shows an orange **\*** after its name. On the right: on a full Dual Stomp what the expression pedal
+  does (**VOL**, **WAH**, **EXP A**, **EXP B**), **DSP** load in percent (red from 90 %), the drum tempo with a dot on
+  each beat while the drums play, a USB symbol while a computer is connected, a Bluetooth logo while a Bluetooth
+  MIDI device (or Open Stomp Manager) is connected over Bluetooth, a bolt while charging, and the battery (its percentage turns red at 10 % or less when not
+  charging). **Settings > Display** chooses what shows.
+- **Preset name** in large letters. To its right, a **gear** that opens the Preset page. When the preset's own
+  volume (**Mixer > This preset**) is not 0 dB, it shows small after the name, for example **-3 dB**.
 - **Scene boxes** **1 2 3 4**, the current scene filled.
 - **The chain**: one tile per block, in signal order, joined by arrows. Each tile shows the block's name and
   colour and, by default, its main setting (OD/FX type, amp model, IR, delay time, and so on; the EQ tile draws its
@@ -77,14 +79,19 @@ the echoes and tail ring out.
 
 **Adding a block.** An empty chain shows **+ Add a block**. Otherwise there is a small **+** before the
 first tile (adds at the start) and one after the last tile (adds at the end). Select it, press, and pick a kind from
-the list. The list shows what is already used, for example **Delay (2 of 3)** or **Amp (in the chain)**. The last kind is
-the **Wah** (one per chain). A new block
+the list. The list shows what is already used, for example **Delay (2 of 3)** or **Amp (in the chain)**. Last come
+the **Wah** and the [Split](#split-two-rows-side-by-side) (one each per chain). A new block
 comes in switched on.
 
 ![An empty Free chain](images/home-free-empty.png) ![Adding a block](images/add-block-list.png)
 
-**Removing a block.** The last row of its page is **Remove from chain**. **Clear the chain** on the
-Preset page empties the whole chain.
+The pedal says **Delay 2 added** (and so on). When a block can't be added it says why: **The chain is full (12
+blocks)**, **Amp: only one in a chain**, **Delay: 3 already**, **Row A is full (4 blocks)**, **Amp: not in a Split's
+rows**. In a Fixed chain the **+** isn't there (**A fixed chain has every block**).
+
+**Removing a block.** The last row of its page is **Remove from chain** (**Delay 2 removed**). **Clear the chain** on
+the Preset page empties the whole chain (**The chain is empty: Home > + Add**); in a Fixed chain it says **Make the
+chain free first**.
 
 **Moving a block (both kinds).** On Home, select the block and hold the edit knob (0.5 s by default). Turn to move it
 along the chain, press to put it down. HOME puts it back where it was. **Knob and lists > Hold to move a block** sets
@@ -100,3 +107,51 @@ defaults. A module button opens the first block of its kind in the chain; each f
 6 in 3 x 2, up to 8 in 4 x 2, a Fixed chain with the Wah in 5 x 2, more in 4 x 3.
 
 **Display > Chain tiles show** picks what a tile shows.
+
+## Split: two rows side by side
+
+A **Split** (Free chains, one per chain, from **+ Add a block**) sends the signal down two rows at once, **A** and
+**B**, then mixes them back together. That mixing point is the Split's own Merge. Each row has up to four blocks. The
+Gate, Amp and Cab can't go in a row (the pedal runs one amp model and one IR), but the Split can sit anywhere in the
+chain: before the Amp for two drives in parallel, or after the Cab for two delays, one on each side.
+
+On Home the Split is one tile; it shows how many blocks each row holds. Press it to open the **Split view**: row A's
+blocks above, row B's below, each row with its own **+**. The arrow on the left (or HOME) goes back to Home.
+
+![The Split on Home](images/home-split-tile.png) ![The Split view: row A above, row B below](images/home-split-view.png)
+
+**Its page.** Select **Split** at the top of the Split view and press. Its card switches it on and off (off, the
+signal passes by both rows). **Level A** and **Level B** (-60 to +12 dB) and **Pan A** and **Pan B** (L 100 to R 100)
+mix the rows. By default row A is hard left and row B hard right: with the output set to Stereo (**Settings > Audio >
+Output**), each row is one side. Set both pans to C for a mono mix of the two. With a Mono output the two sides
+are added together.
+
+![The Split's page](images/split-page.png) ![A block's Path row](images/split-path-row.png)
+
+**Putting blocks in a row.** Use a row's **+**, or set a block's **Path** row (on its page, while the chain has a
+Split) to **Row A** or **Row B**. **Main** takes it back out, to just after the Split's rows. In the Split view, hold
+a block to move it: turning past the end of row A carries it into row B, and back.
+
+**Stereo or Mono, per block.** With a Stereo output, an effect that plays in stereo (Mod, Delay, Reverb, and OD/FX
+modules that do) has an **Output** row: **Stereo** or **Mono**. Mono plays that block in mono, for example a
+reverb in one row that should stay on its own side.
+
+The rows, the Path and the Output rows belong to the preset, not to a scene. Scenes can switch the Split on and off
+and change its levels and pans.
+
+## Level meters
+
+Switch on **Settings > Display > Level meters** (or the last row of the [Mixer](settings.md#mixer)) to see the
+levels while you play. The bars go from -48 dBFS (empty) to 0 dBFS (full): green, yellow from -12 dBFS, red from
+-3 dBFS. They rise at once and fall slowly; a thin mark holds the highest level for a second.
+
+- **Home**: two slim bars at the right of each tile, the block's input then its output (dimmed when the block is
+  off: the signal passes through). A bar across under the preset name shows the chain's output, with the preset's
+  volume, before the master knob.
+- **A block's page**: **In** and **Out** in the top card.
+- **The Mixer**: a meter under each fader.
+
+![Home with the level meters](images/home-meters.png) ![A block's In and Out](images/block-meters.png)
+
+All the meters are before the master knob, so they show what the pedal makes, not how loud the outputs are set.
+Measuring costs a little DSP time (about 1 %); with the meters off, nothing is measured.

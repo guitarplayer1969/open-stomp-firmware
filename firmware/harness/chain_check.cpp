@@ -4,7 +4,11 @@
  *     with blocks that have no tails, the switch adds no click and then sounds exactly like the new order
  *   - every rotation of the chain runs without NaN/inf
  *   - build 77, the output: Mono as before, its right the left; Stereo: nothing wide in the chain, both sides the mono
- *     output; a stereo effect, two sides; a mono block after one plays their mix to both; switching ducks */
+ *     output; a stereo effect, two sides; a mono block after one plays their mix to both; switching ducks
+ *   - build 83, the Split: empty rows change nothing (Mono, bit for bit); a delay per row, one per side; Mono output
+ *     their mix; off passes the signal; a stereo effect switched to Mono plays one sound on both sides
+ *   - build 88, tails at a preset change: Ring out (delay and reverb), Cut (neither), As before (the delay only)
+ *   - build 92, the Mixer: This preset (vol_db) halves the output and the tap at -6 dB; the level meters */
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -427,6 +431,151 @@ int main()
         double late = 0;
         for (size_t i = at2 + 9600; i < in.size(); i++) late = std::fmax(late, std::fabs(s.l[i] - s.r[i]));
         check("Mono to Stereo: ducks to silence (< -80 dBFS), then two sides", quiet < 1e-4 && late > 0.01, quiet);
+    }
+    {   /* build 83: the Split (DSP_SPLIT): its rows are the entries after it with a row */
+        dsp_params q = base();
+        q.gate_on = 0; q.drive_on = 0; q.eq_on = 0; q.mod_on = 0; q.rev_on = 0; q.geq_on = 0; q.level = 1;
+        std::vector<float> imp(48000);
+        imp[24000] = 0.5f;                                 /* (after the start's duck) */
+        const int SP = DSP_X0 + DSP_SPLIT, D2 = DSP_X0 + 6;
+        dsp_params::dsp_x &sx = q.x[DSP_SPLIT];
+        sx.on = 1; sx.k[0] = 0; sx.k[1] = 0; sx.k[2] = -1; sx.k[3] = 1;   /* A hard left, B hard right */
+        /* the delays: 100 ms in row A, 200 ms in row B (no feedback, the echo at the mix) */
+        q.delay_on = 1; q.delay_type = 0; q.delay_ms = 100; q.delay_k[0] = 0; q.delay_k[1] = 0.5f;
+        q.x[6].on = 1; q.x[6].type = 0; q.x[6].k[0] = 0; q.x[6].k[1] = 0.5f; q.x[6].k[4] = 200;
+        /* empty rows, Mono: the chain as without the Split, bit for bit */
+        dsp_params e = q;
+        e.chain_n = 1; e.chain[0] = (int8_t)SP;
+        Two se = run2(imp, e, 0);
+        e.chain_n = -1;
+        Two ne = run2(imp, e, 0);
+        check("Split, empty rows, Mono: as without it, bit for bit", se.l == ne.l, 0);
+        /* a delay per row: one per side */
+        dsp_params r = q;
+        r.chain_n = 3; r.chain[0] = (int8_t)SP; r.chain[1] = 6; r.chain[2] = (int8_t)D2;
+        r.row[6] = 1; r.row[D2] = 2;
+        Two st2 = run2(imp, r, 1);
+        auto at = [](const std::vector<float> &v, size_t i) { return std::fabs((double)v[i]); };
+        /* (not quite 0 where there is no echo: the input's DC blocker leaves a small tail after the impulse) */
+        bool side = at(st2.l, 24000 + 4800) > 0.1 && at(st2.r, 24000 + 4800) < 1e-3 && at(st2.r, 24000 + 9600) > 0.1 &&
+                    at(st2.l, 24000 + 9600) < 1e-3 && at(st2.l, 24000) > 0.1 && at(st2.r, 24000) > 0.1;
+        check("Split, Stereo: row A's 100 ms delay left only, row B's 200 ms right only", side, at(st2.l, 24000 + 4800));
+        Two mo = run2(imp, r, 0);
+        std::vector<float> mix(imp.size());
+        for (size_t i = 0; i < imp.size(); i++) mix[i] = 0.5f * (st2.l[i] + st2.r[i]);
+        double dm = maxdiff(mo.l, mix);
+        check("Split, Mono: the two sides' mix", dm < 1e-6 && mo.l == mo.r, dm);
+        /* the same delays in the main chain one after the other are not the Split: the second delays the first */
+        dsp_params m = r;
+        m.row[6] = 0; m.row[D2] = 0;
+        Two ma = run2(imp, m, 1);
+        check("rows 0 after the Split: the main chain (both sides alike)", ma.l == ma.r && at(ma.l, 24000 + 14400) > 0.01, 0);
+        /* off: the signal passes, the rows wait */
+        dsp_params o = r;
+        o.x[DSP_SPLIT].on = 0;
+        Two so = run2(imp, o, 1);
+        check("Split off: the signal passes (no echoes)", so.l == so.r && at(so.l, 24000 + 4800) < 1e-3 && at(so.l, 24000) > 0.1, 0);
+        /* rows A's level: -60 dB on row A leaves the left almost silent at the echo */
+        dsp_params lv = r;
+        lv.x[DSP_SPLIT].k[0] = -60;
+        Two sl = run2(imp, lv, 1);
+        check("Merge: Level A -60 dB", at(sl.l, 24000 + 4800) < 1e-3 && at(sl.r, 24000 + 9600) > 0.1, at(sl.l, 24000 + 4800));
+        /* centred pans: both rows on both sides */
+        dsp_params cp = r;
+        cp.x[DSP_SPLIT].k[2] = 0; cp.x[DSP_SPLIT].k[3] = 0;
+        Two sc = run2(imp, cp, 1);
+        check("Merge: both pans centred, both rows on both sides", maxdiff(sc.l, sc.r) < 1e-6 && at(sc.l, 24000 + 4800) > 0.1 &&
+              at(sc.l, 24000 + 9600) > 0.1, 0);
+    }
+    {   /* build 83: a stereo effect switched to Mono (st_mono): one sound on both sides */
+        dsp_params q = base();
+        q.gate_on = 0; q.drive_on = 0; q.eq_on = 0; q.delay_on = 0; q.rev_on = 0; q.geq_on = 0;
+        q.chain_n = 1; q.chain[0] = 5;                     /* the Chorus: stereo */
+        Two w = run2(in, q, 1);
+        q.st_mono[5] = 1;
+        Two n1 = run2(in, q, 1);
+        check("a stereo Chorus: two sides; switched to Mono: one", maxdiff(w.l, w.r) > 0.01 && n1.l == n1.r, maxdiff(w.l, w.r));
+    }
+    {   /* build 88 (issue #1): a preset change (cut) to a preset with the block off: Ring out, Cut, As before */
+        auto tail = [](int inst, int tails) {
+            dsp_init(48000.0f);
+            dsp_params q = base();
+            q.gate_on = 0; q.drive_on = 0; q.eq_on = 0; q.mod_on = 0; q.geq_on = 0;
+            q.delay_ms = 200; q.delay_k[0] = 0.6f; q.delay_k[1] = 1.0f;
+            q.rev_k[0] = 0.9f; q.rev_k[2] = 1.0f;
+            q.chain_n = 1; q.chain[0] = (int8_t)inst; q.tails = (uint8_t)tails;
+            std::vector<float> zero(32, 0.0f), imp(32, 0.0f), y(32);
+            imp[0] = 0.5f;
+            for (int k = 0; k < 150; k++) dsp_process(zero.data(), y.data(), 32, &q);   /* (the start's fade-in) */
+            dsp_process(imp.data(), y.data(), 32, &q);
+            for (int k = 0; k < 150; k++) dsp_process(zero.data(), y.data(), 32, &q);   /* 0.1 s */
+            q.delay_on = 0; q.rev_on = 0; q.cut = 1;       /* the new preset: the block in its chain, off */
+            dsp_process(zero.data(), y.data(), 32, &q);
+            q.cut = 0;
+            double t = 0;
+            for (int k = 0; k < 600; k++) {                /* 0.4 s after the change (from 50 ms: past the fade-in) */
+                dsp_process(zero.data(), y.data(), 32, &q);
+                if (k >= 75) for (int j = 0; j < 32; j++) t = std::fmax(t, std::fabs(y[j]));
+            }
+            return t;
+        };
+        double dr = tail(6, 0), rr = tail(7, 0), dc = tail(6, 1), rc = tail(7, 1), db = tail(6, 2), rb = tail(7, 2);
+        printf("  tails after a preset change (peak 50..400 ms): ring out %.4f %.4f, cut %.2e %.2e, as before %.4f %.2e\n",
+               dr, rr, dc, rc, db, rb);
+        check("preset change, Ring out: an off delay's repeats and an off reverb's tail both ring on", dr > 0.01 && rr > 0.001, rr);
+        check("preset change, Cut: neither rings on", dc < 1e-4 && rc < 1e-4, std::fmax(dc, rc));   /* (2e-5: the DC blocker after the impulse) */
+        check("preset change, As before: the delay rings on, the reverb's tail is dropped", db > 0.01 && rb < 1e-4, rb);
+    }
+    {   /* build 92 (issue #19): This preset (vol_db) scales the output and the tap; the meters measure, change nothing */
+        dsp_params q = base();
+        q.gate_on = 0; q.drive_on = 0; q.eq_on = 0; q.mod_on = 0; q.delay_on = 0; q.rev_on = 0; q.geq_on = 0;
+        q.chain_n = 2; q.chain[0] = 4; q.chain[1] = 6;     /* EQ, Delay (no feedback: the echo at the mix) */
+        q.eq_on = 1; q.delay_on = 1; q.delay_k[0] = 0; q.delay_k[1] = 0.5f; q.level = 0.5f;
+        Two r0 = run2(in, q, 0);
+        float mt[DSP_METERS] = {};
+        dsp_params m = q;
+        Two rm{std::vector<float>(in.size()), {}, std::vector<float>(in.size()), {}};
+        dsp_init(48000.0f);
+        for (size_t i = 0; i + 32 <= in.size(); i += 32) {  /* (on from 0.1 s: the start runs the default chain until
+                                                              the switch to this one has ducked) */
+            m.meter = i >= 4800 ? mt : nullptr; m.tap = &rm.tl[i];
+            dsp_process(&in[i], &rm.l[i], 32, &m);
+        }
+        check("meters on: the output and the tap as without them, bit for bit", rm.l == r0.l && rm.tl == r0.tl, 0);
+        double pin = 0, pout = 0;                          /* (the meters hold the peaks since they came on) */
+        for (size_t i = 4800; i < in.size(); i++) { pin = std::fmax(pin, std::fabs(in[i])); pout = std::fmax(pout, std::fabs(r0.l[i])); }
+        bool untouched = true;
+        for (int i = 0; i < DSP_INST; i++)
+            if (i != 4 && i != 6 && (mt[DSP_MTR_IN(i)] != 0 || mt[DSP_MTR_OUT(i)] != 0)) { untouched = false; printf("  instance %d metered\n", i); }
+        printf("  meters: EQ in %.4f out %.4f, Delay in %.4f out %.4f, chain %.4f (input %.4f, output / level %.4f)\n",
+               mt[DSP_MTR_IN(4)], mt[DSP_MTR_OUT(4)], mt[DSP_MTR_IN(6)], mt[DSP_MTR_OUT(6)], mt[DSP_MTR_CHAIN], pin, pout / 0.5);
+        check("meters: the EQ's input is the chain's (the input, 0.2 dB: the DC blocker), the Delay's input the EQ's output; the chain's "
+              "output the Delay's; the level after it; blocks not in the chain untouched",
+              std::fabs(mt[DSP_MTR_IN(4)] / pin - 1) < 0.02 && mt[DSP_MTR_IN(6)] == mt[DSP_MTR_OUT(4)] &&
+              mt[DSP_MTR_CHAIN] == mt[DSP_MTR_OUT(6)] && std::fabs(mt[DSP_MTR_CHAIN] / (pout / 0.5) - 1) < 0.01 && untouched,
+              mt[DSP_MTR_CHAIN]);
+        dsp_params v = q;
+        v.vol_db = -6.0206f;
+        Two r6 = run2(in, v, 0);
+        double eo = 0, et = 0;                             /* (from 0.1 s: past its 10 ms glide from 0 dB) */
+        for (size_t i = 4800; i < in.size(); i++) {
+            eo = std::fmax(eo, std::fabs(r6.l[i] - 0.5 * r0.l[i]));
+            et = std::fmax(et, std::fabs(r6.tl[i] - 0.5 * r0.tl[i]));
+        }
+        check("This preset -6 dB: half the output and half the tap (Processed)", eo < 1e-5 && et < 1e-5, std::fmax(eo, et));
+        v.vol_db = 0;
+        Two rz = run2(in, v, 0);
+        check("This preset 0 dB: the output as before, bit for bit", rz.l == r0.l && rz.tl == r0.tl, 0);
+        dsp_params w = q;                                  /* stereo: both sides, both taps */
+        w.chain_n = 1; w.chain[0] = 5; w.mod_on = 1;       /* (the Chorus) */
+        Two s0 = run2(in, w, 1);
+        w.vol_db = -6.0206f;
+        Two s6 = run2(in, w, 1);
+        double es = 0;
+        for (size_t i = 4800; i < in.size(); i++)
+            es = std::fmax(es, std::fmax(std::fmax(std::fabs(s6.l[i] - 0.5 * s0.l[i]), std::fabs(s6.r[i] - 0.5 * s0.r[i])),
+                                         std::fmax(std::fabs(s6.tl[i] - 0.5 * s0.tl[i]), std::fabs(s6.tr[i] - 0.5 * s0.tr[i]))));
+        check("This preset -6 dB, Stereo: half of both sides and both taps", es < 1e-5, es);
     }
     return fails ? 1 : 0;
 }

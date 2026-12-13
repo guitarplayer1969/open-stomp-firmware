@@ -8,7 +8,9 @@
 #include <stdint.h>
 
 enum ui_fmt { UI_TENTH, UI_PCT, UI_DB, UI_MS, UI_LIST, UI_HZ, UI_ONOFF, UI_ACTION, UI_Q, UI_LCUT, UI_HCUT, UI_CENT,
-              UI_NUM, UI_SEMI, UI_SECS, UI_METER, UI_BPM };   /* v77: a number (3 figures), semitones; custom: seconds, the output meter, a tempo */
+              UI_NUM, UI_SEMI, UI_PAN,     /* v77: a number (3 figures), semitones; build 83: -1..1, "L 40" / "C" / "R 40" */
+              UI_DBH, UI_DBOFF,            /* build 92: dB to the half ("-2.5 dB"); whole dB, "Off" at min */
+              UI_SECS, UI_METER, UI_BPM }; /* custom: seconds, the output meter, a tempo */
 /* 0..1 as 0.0-10.0 | % | dB | ms | label(i) | Hz | On/Off | a button | a filter Q | Hz, "Off" at min | Hz, "Off" at max |
  * cents */
 /* UI_ONOFF: a switch (0 / 1): a press flips it, no edit mode */
@@ -49,7 +51,8 @@ struct ui_block {
     uint8_t panel;            /* v52: a status panel under the header card (as the curve: then 3 rows show): UI_PANEL_* */
     uint8_t kind;             /* v58: 1 + the block it is a copy of (theme colour, module button); 0: itself */
 };
-#define UI_MAXB 18               /* v58: blocks the UI can hold (the eight, then the extra copies; v60e: + the Wah) */
+#define UI_MAXB 19               /* v58: blocks the UI can hold (the eight, then the extra copies; v60e: + the Wah;
+                                    build 83: + the Split) */
 enum { UI_PANEL_NONE, UI_PANEL_LOOPER, UI_PANEL_DRUMS };   /* v52: drawn from ui_set_looper / ui_set_drums */
 
 void ui_init(const struct ui_block *blocks, int n);   /* n <= UI_MAXB; the first 8 are the module buttons' blocks */
@@ -59,7 +62,14 @@ void ui_init(const struct ui_block *blocks, int n);   /* n <= UI_MAXB; the first
  * kinds; picking sets *add->v, for the app to act on). Block pages end with "Remove from chain", which calls
  * remove(b) (after going back Home). A module button opens the first of its blocks in the chain; pressed again on
  * it, the next one (with one, on / off as before). free 0: the eight in a fixed chain, as before v58. */
-struct ui_chain { uint8_t free, max; const struct ui_param *add; void (*remove)(int b); };
+/* build 83: the Split (split: its block, -1 none): Home shows it as one tile, its rows' blocks (row[b] 1: A, 2: B) not;
+ * a press opens the Split view: row A's blocks above, row B's below, each with a "+" (ui_add_where 2, 3), the Split's
+ * own page from its title, back to Home on the arrow left (or HOME). extra(b, &n): rows after a block page's own (Path,
+ * Output), before "Remove from chain". */
+struct ui_chain {
+    uint8_t free, max; const struct ui_param *add; void (*remove)(int b);
+    volatile float *row; int8_t split; const struct ui_param *(*extra)(int b, uint8_t *n);
+};
 void ui_set_chain_mode(const struct ui_chain *c);
 void ui_select(int b);           /* v58: Home, with block b selected */
 /* turn: detents (+ = clockwise); press / back: 1 = pressed once */
@@ -124,7 +134,8 @@ void ui_set_preset_page(const struct ui_group *g);
  * goes to Home. NULL: none. */
 void ui_set_menu(const struct ui_group *g);
 int ui_at_home(void);            /* v62: Home shows (not a page, list, Settings or the menu) */
-/* v59b: the Add list was opened from the "+" before the chain (0) or after it (1): where the block goes */
+/* v59b: the Add list was opened from the "+" before the chain (0) or after it (1): where the block goes; build 83:
+ * the Split view's "+" of row A (2) or B (3) */
 int ui_add_where(void);
 /* Info page: line i's label and value (each < 32 characters); returns its colour, or UI_INFO_END after the last. */
 enum { UI_INFO_END, UI_INFO_TEXT, UI_INFO_DIM, UI_INFO_GOOD, UI_INFO_WARN, UI_INFO_USB };
@@ -214,6 +225,8 @@ struct ui_presets {
     int (*save)(int i, const char *name);   /* 0 = ok; name never empty */
     int (*create)(int i, int free);         /* v59c: a new preset in the empty slot i (free: an empty free chain, else
                                                the fixed chain), every value at its default; 0 = ok. NULL: none */
+    volatile float *vol;                    /* build 92: the preset's volume (dB): Home shows it by the name when it
+                                               isn't 0 dB. NULL: never */
 };
 void ui_set_presets(const struct ui_presets *p);
 void ui_home_button(void);       /* v56: straight to Home (Settings > Buttons > Home page) */
@@ -231,6 +244,21 @@ void ui_level(int percent);
 /* "home:<sel>|preset", "<block>:<row>[:edit]" (also a Settings page such as "Global EQ:<row>"), "presets:<row>", "save:<row>", "name:<cursor>", "move:<position>",
  * "settings:<row>" (the group list), "settings:<group>.<row>[:edit]" or "settings:info" for status reports. */
 const char *ui_state(void);
+
+/* build 92 (#19): level meters (Settings > Display > Level meters). Each meter's level and peak-hold in tenths of a dB
+ * (dBFS; -990: silence); the bars show -48 .. 0 dBFS, green, yellow from -12, red from -3. UI_MTR_B(b): block b's
+ * input, + 1 its output. Home: a block's two in its tile (input, output), the preset's (UI_MTR_OUT) under its name; a
+ * block's page: In and Out in its header card; a page whose rows are `rows`: row i's meter row_mtr[i] (-1: none) under
+ * its bar (the Mixer). Redrawn when the bars' pixels change. */
+enum { UI_MTR_IN, UI_MTR_OUT, UI_MTR_PLAY, UI_MTR_LOOP, UI_MTR_DRUMS, UI_MTR_B0 };
+#define UI_MTR_B(b) (UI_MTR_B0 + 2 * (b))
+#define UI_MTR_N    UI_MTR_B(UI_MAXB)
+struct ui_meters {
+    int16_t lv[UI_MTR_N], hold[UI_MTR_N];
+    const struct ui_param *rows;
+    const int8_t *row_mtr;
+};
+void ui_set_meters(const struct ui_meters *m);   /* read at each refresh; NULL: off (the screen as without them) */
 
 /* Another screen takes the display (on = 1): the UI draws nothing, ignores input and buttons, keeps its state and
  * its messages; off = 1 -> 0 redraws the page it was on. */

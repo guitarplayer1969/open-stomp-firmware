@@ -9,7 +9,10 @@ Knob values: **0 to 10** for gain, tone and similar; percent for mix and depth; 
 
 - **On and off.** Press the block's card on its page, press its module button again while on its page, send its MIDI
   CC (80 to 87, in the order Gate, OD/FX, Amp, Cab, EQ, Mod, Delay, Reverb: 64 or more is on), or use a Stomp
-  footswitch or a button set to switch it. Switching fades over a few milliseconds, so there are no clicks.
+  footswitch or a button set to switch it. Switching fades over a few milliseconds, so there are no clicks. (With
+  more than one of a kind in a Free chain, the module button opens the next one instead; the CC, the Stomp
+  footswitch and the on/off button actions reach only the first of a kind, for example **Delay 1**, not **Delay 2** or
+  **Delay 3**.)
 - **Knobs glide.** A change, from the knob, MIDI or a scene, slides to its new value over a few milliseconds instead
   of jumping, so turning a knob doesn't crackle.
 - **Types keep their settings.** OD/FX, EQ, Mod, Delay and Reverb remember each type's controls separately: switching
@@ -21,6 +24,46 @@ Knob values: **0 to 10** for gain, tone and similar; percent for mix and depth; 
 - **DSP load.** Blocks that are off cost next to nothing. See [DSP load](dsp-load.md) for what each one costs.
 
 Open **More about ...** under a block for all of its controls, their defaults and how it works.
+
+## Stereo output
+
+The Dual Stomp Lite and the Dual Stomp have two output jacks, left and right. **Settings > Audio > Output** sets what
+they carry:
+
+- **Stereo** (the default): stereo effects send their left side to the left jack and their right side to the right
+  jack.
+- **Mono**: both jacks carry the same sound, the two sides added together. This is how the pedal played before 1.1.0.
+
+The Tiny Stomp has one output jack, **out / phones** (it is also the headphones jack). Open Stomp sends it the same
+left and right as on the other pedals. How the Tiny Stomp carries the two sides on that jack hasn't been tested yet:
+into one amp, set **Output** to **Mono**, so the whole sound is on both sides.
+
+The input is mono, so the chain starts in mono. The first stereo effect makes it stereo from there on. These play in
+stereo:
+
+| Block | Stereo types |
+|---|---|
+| Mod | **Chorus**, **Tremolo**, **Rotary** |
+| Delay | Every type |
+| Reverb | Every type |
+| OD/FX | None of the built-in types; an [installed effect](effect-modules.md#stereo) can be |
+
+A mono block after a stereo one (the Amp, the Cab, the Wah, every OD/FX type and the other Mod types) plays the two
+sides added together, and sends that to both sides: the chain is mono again from there. The Gate, the EQs, the
+output level and the Global EQ work on both sides as they are. So stereo effects belong near the end of the chain,
+after the Amp and Cab, as in a Fixed chain. A [Split](home.md#split-two-rows-side-by-side) can also make the chain
+stereo: one row on each side.
+
+With a Stereo output, each Mod, Delay and Reverb block has an **Output** row (Stereo or Mono) at the end of its page:
+Mono plays that one block in mono ([Stereo or Mono, per block](home.md#split-two-rows-side-by-side)).
+
+**Using one jack** (Dual Stomp Lite and Dual Stomp). Only the tip of each output jack carries sound: a stereo (TRS)
+cable in one jack doesn't give you both sides. With one cable to one amp, set **Output** to **Mono**: then either jack carries the whole sound. On
+Stereo, one jack carries only its own side, so a stereo chorus or reverb loses its other half, and a Split row panned
+to the other side isn't heard.
+
+The looper records the two sides added together and plays its loop on both. Over USB, **Record: Processed** records
+both sides ([USB audio interface](midi-bluetooth-usb.md#usb-audio-interface)).
 
 ## Gate
 
@@ -335,7 +378,7 @@ new preset. MIDI CC 85 switches the first one.
 
 ## Delay
 
-Every type has **Time** (20 to 2000 ms), **Feedback**, **Mix** and **Tap note**.
+Every type has **Time** (20 to 2000 ms), **Feedback**, **Mix**, **Sync** and **Tap note**.
 
 | Type | Extra controls |
 |---|---|
@@ -352,10 +395,11 @@ Every type has **Time** (20 to 2000 ms), **Feedback**, **Mix** and **Tap note**.
 
 | Control | Range | Default | What it does |
 |---|---|---|---|
-| **Time** | 20 to 2000 ms, in 10 ms steps | 350 ms | The time between repeats. Tap tempo sets it too. |
+| **Time** | 20 to 2000 ms, in 10 ms steps | 350 ms | The time between repeats. On **Sync: Tempo**, once there is a tempo, the tempo sets it and the row is greyed. |
 | **Feedback** | 0 to 95 % (Analog and Tape: 105 %) | Digital 35 %, Analog and Tape 50 %, Mod 40 %, Reverse 30 % | How much of each repeat comes back: more is more repeats. |
 | **Mix** | 0 to 100 % | Digital 35 %, Analog, Tape and Mod 40 %, Reverse 50 % | How loud the repeats are. Your dry signal stays at full level whatever the Mix. |
-| **Tap note** | 1/4, Dotted 1/8, 1/8, 1/8 triplet, 1/16 | Dotted 1/8 | What the tapped beat becomes: tap 120 BPM on Dotted 1/8 and the time is 375 ms. See [Tap tempo](#tap-tempo). |
+| **Sync** | Tempo, Own | Tempo | **Tempo**: once there is a tempo (tapped, MIDI clock, or the drums' Tempo), the time is always the tempo times the Tap note, also when a preset or scene loads. **Own**: Time is yours; taps and MIDI clock leave it, and the Tap note row goes. |
+| **Tap note** | 1/4, Dotted 1/8, 1/8, 1/8 triplet, 1/16 | Dotted 1/8 | What the beat becomes: at 120 BPM on Dotted 1/8 the time is 375 ms. See [Tap tempo](#tap-tempo). |
 
 | Type | Its own controls | How it works |
 |---|---|---|
@@ -369,15 +413,16 @@ Every type has **Time** (20 to 2000 ms), **Feedback**, **Mix** and **Tap note**.
 on doesn't cut them.
 
 - **Changing scene** loads nothing, so the repeats always ring on, even when the new scene switches the delay off.
-- **Changing preset** goes silent for a moment while the new preset loads. After that, the old repeats carry on if
+- **Changing preset** goes silent for a moment while the new preset loads. After that, the old repeats ring on if
   the new preset's chain has that Delay, whether it is on or off there; they are gone if its chain doesn't have it.
-  A Fixed chain always has the Delay, so you can hear the last preset's repeats for a moment after the gap.
+  **Settings > Chain > Tails across presets** changes this: **Cut** drops them at every preset change.
 
 **Changing the time** (the knob, a tap, a scene) glides to the new time instead of jumping, so there are no
 clicks; on Tape it glides slowly and bends the pitch. Changing the type fades the old repeats out over 10 ms.
 
-**In the chain.** Up to 3 Delays in a Free chain, each with its own Time and Tap note: tap once and they all follow,
-each by its own note. A Fixed chain starts with the Delay after Mod, before the Reverb. Off in a new preset. MIDI CC
+**In the chain.** Up to 3 Delays in a Free chain, each with its own Time, Sync and Tap note: tap once and the ones
+on Tempo follow, each by its own note. Two Delays on Tempo in a Split's rows stay on the same beat; set one to Own
+to give it a time of its own. A Fixed chain starts with the Delay after Mod, before the Reverb. Off in a new preset. MIDI CC
 86 switches the first one.
 
 **Cost.** Small.
@@ -415,8 +460,9 @@ signal stays at full level.
 **Trails.** Switched off, the reverb stops taking in new sound and lets its tail ring out.
 
 - **Changing scene** loads nothing, so the tail always rings on, even when the new scene switches the reverb off.
-- **Changing preset** goes silent for a moment while the new preset loads. After that, the tail carries on only if
-  the new preset has that Reverb switched on; if it's off or not in the chain, the tail is gone.
+- **Changing preset** goes silent for a moment while the new preset loads. After that, the tail rings on if the
+  new preset's chain has that Reverb, whether it is on or off there; it is gone if its chain doesn't have it.
+  **Settings > Chain > Tails across presets** changes this: **Cut** drops it at every preset change.
 
 **Changing the type** fades the old one out (10 ms) and starts the new one empty.
 
@@ -512,7 +558,12 @@ Tap tempo sets the delay time from your taps. Ways to tap:
 - MIDI CC 64, or MIDI clock (see [MIDI](midi-bluetooth-usb.md#midi)).
 
 The tempo is the average of the last three gaps between taps. Taps must be 0.1 to 2 s apart; a longer gap starts
-over. The delay time is the beat times the Delay's **Tap note**: **1/4**, **Dotted 1/8** (default), **1/8**,
-**1/8 triplet** or **1/16**. The pedal shows **Tempo N BPM, delay N ms**. The footswitch bar shows **Tap** and the
-BPM, and a Tap footswitch's light flashes on the beat. Delay copies in a Free chain follow too, each by its own Tap
-note.
+over. A Delay on **Sync: Tempo** (the default) takes the beat times its **Tap note**: **1/4**, **Dotted 1/8**
+(default), **1/8**, **1/8 triplet** or **1/16**. It keeps following: a new Tap note, another preset or another scene
+takes the tempo at once. A Delay on **Own** keeps its time. The pedal shows **Tempo N BPM, delay N ms**. The
+footswitch bar shows **Tap** and the BPM, and a Tap footswitch's light flashes on the beat. Delay copies in a Free
+chain follow too, each by its own Sync and Tap note.
+
+Until you tap (or MIDI clock or the drums set a tempo) after switching on, every Delay plays its saved time. To have
+a preset load with its saved time even then, set **Settings > MIDI > Delays at a load** to **Keep saved time**: the
+saved time plays until the next tap or clock change, as before.

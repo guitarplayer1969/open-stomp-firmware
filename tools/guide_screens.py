@@ -323,7 +323,7 @@ def png(w, h, rgb, scale=2):
 
 
 # Instances (main.c chain_name): the eight, then the copies, then the Wah.
-GATE, DRIVE, AMP, CAB, EQ, MOD, DELAY, REV, DRIVE2, DRIVE3, EQ2, EQ3, MOD2, MOD3, DELAY2, DELAY3, REV2, WAH = range(18)
+GATE, DRIVE, AMP, CAB, EQ, MOD, DELAY, REV, DRIVE2, DRIVE3, EQ2, EQ3, MOD2, MOD3, DELAY2, DELAY3, REV2, WAH, SPLIT = range(19)
 THEMES = ("midnight", "graphite", "ocean", "forest", "ember", "violet", "amber-terminal", "slate")
 
 
@@ -452,11 +452,50 @@ def screens(elf, nam):
         p.setf("set_theme", i); home(); shot(f"theme-{name}")
     p.setf("set_theme", 0)
 
+    # build 92 (#19): the Mixer and the level meters (Settings > Display > Level meters): peaks as the audio interrupt
+    # leaves them, read twice 0.3 s apart (a louder moment first: the peak-hold ticks above the bars)
+    def meters(db, ms=50000):
+        p.call("meters_poll", ms - 1000)                     # (the main loop's first pass: the meters at rest)
+        p.setf("s_meters", 1); p.call("meters_poll", ms - 500)
+        for t, lift in ((ms, 4.0), (ms + 300, 0.0)):
+            for k, v in db.items():
+                p.mu.mem_write(p.sym["mtr_pk"] + 4 * k, struct.pack("<f", 10 ** ((v + lift) / 20) if v > -90 else 0.0))
+            p.call("meters_poll", t)
+    INST = 19                                                # (os_dsp.h DSP_INST; DSP_MTR_CHAIN = 2 * INST, then
+    IN, PLAY, LOOP, DRUMS = 2 * INST + 1, 2 * INST + 2, 2 * INST + 3, 2 * INST + 4   # main.c's MTR_IN ..)
+    chain = {0: (-14, -15), 2: (-15, -9), 3: (-9, -13), 5: (-13, -12), 6: (-12, -10), 7: (-10, -7)}   # gate amp cab mod delay rev
+    lv = {IN: -14, 2 * INST: -7, PLAY: -21, LOOP: -99, DRUMS: -17}
+    for i, (a_, b_) in chain.items():
+        lv[2 * i], lv[2 * i + 1] = a_, b_
+    load(7)
+    p.cmd("p_vol -3"); p.cmd("preset_save 7 Ambient Swell")
+    meters(lv); home(); shot("home-meters")
+    page(AMP); shot("block-meters")
+    p.call("ui_page_button", p.sym["mixer_page"]); shot("mixer")
+    p.setf("s_meters", 0); p.call("meters_poll", 51000)
+    p.call("ui_page_button", p.sym["mixer_page"]); home()
+
     # last (its slot would show in the other pictures' footers): a new, empty Free chain
     assert p.call("p_create", 9, 1) == 0
     p.dsp = 40
     home(); p.ui(turn=-30); shot("home-free-empty")
     p.ui(turn=30); p.ui(press=1); p.ui(turn=5); shot("add-block-list")
+    p.ui(back=1)
+
+    # build 83: the Split (made after the others too: its slot in no other picture's footer)
+    assert p.call("p_create", 11, 1) == 0
+    p.cmd("chain gate,amp,cab,split,delay,delay2,rev")
+    for k, v in (("gate", 1), ("amp", 1), ("cab", 1), ("split", 1), ("delay", 1), ("delay2", 1), ("rev", 1),
+                 ("row_delay", 1), ("row_delay2", 2), ("delay_type", 2), ("delay_ms", 350), ("delay2_k4", 520),
+                 ("rev_type", 1), ("amp_model", 1), ("cab_ir", 0)):
+        p.cmd(f"{k} {v}")
+    p.cmd("preset_save 12 Wide Delays")
+    p.dsp = None
+    load(12); p.call("ui_select", SPLIT); shot("home-split-tile")
+    p.ui(press=1); shot("home-split-view")
+    p.ui(turn=-2); p.ui(press=1); shot("split-page")
+    page(DELAY2); p.ui(turn=30); p.ui(turn=-2); shot("split-path-row")
+    home()
 
     # the Tiny Stomp: its menu instead of the buttons
     t = Pedal(elf, nam, tiny=True)

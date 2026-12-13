@@ -68,6 +68,13 @@ reporting problems; they may have bugs.
 - To go back, install the stable release the same way. Presets, NAM models and IRs stay; settings and effects only the
   beta knows are ignored.
 
+The Manager's side of this: [Update channel](https://open-stomp.dev/manager/updates#update-channel-stable-or-beta) and
+[Betas](https://open-stomp.dev/manager/open-stomp#betas) in its guide.
+
+open-stomp.dev has two sets of these pages: the stable docs, for the newest stable release, and the beta docs, for the
+newest beta, with what isn't in a stable release yet. The **Stable** / **Beta** menu at the top of each page switches
+between them.
+
 ## Going back to stock
 
 In the Manager's **Install** page, **Restore the original firmware** puts back everything the stock firmware uses,
@@ -97,6 +104,11 @@ package (`services.udev.packages`), not `services.udev.extraRules`: those come a
 
 - **The pedal doesn't start Open Stomp, or crashes:** update mode still works. Install a known-good Open Stomp
   release, or go back to stock.
+- **The screen says "Update incomplete. Power on holding both footswitches, then flash again."** The install didn't
+  finish (the app and its fonts don't match). Do just that: power off, hold both footswitches, power on, and install
+  again with the Manager.
+- **A CRASH or HANG screen** (red title, numbers below): see
+  [The pedal shows a CRASH or HANG screen](faq.md#the-pedal-shows-a-crash-or-hang-screen).
 - **The Manager doesn't find the pedal on Windows after an install:** Windows may still use what it remembered about
   the pedal from SORAN's firmware. In Device Manager, uninstall the pedal's device, then unplug it and plug it in
   again.
@@ -104,7 +116,8 @@ package (`services.udev.packages`), not `services.udev.extraRules`: those come a
   to be written directly with your backup, using a SOIC-8 clip and a programmer (`flashrom`). Don't attempt it unless
   you know what you are doing.
 
-Something else? [Open an issue](https://github.com/JackMechem/open-stomp-firmware/issues) with what you saw.
+More in [FAQ and Troubleshooting](faq.md). Something else?
+[Open an issue](https://github.com/JackMechem/open-stomp-firmware/issues) with what you saw.
 
 ## How it installs
 

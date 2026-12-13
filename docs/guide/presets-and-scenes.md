@@ -16,8 +16,9 @@ through presets with the footswitches in Presets mode, and with MIDI.
 Unsaved changes are lost when you load another preset. The **\*** after the name warns you.
 
 Loading a preset goes silent for a moment while it loads, then the new sound fades in. Delay repeats and reverb
-tails from the last preset may carry on after the gap, depending on the new preset's chain: see the trails in
-[Delay](blocks.md#delay) and [Reverb](blocks.md#reverb) (under **More about**). Scenes switch without any gap.
+tails from the last preset ring on after the gap when the new preset's chain has that Delay or Reverb, on or off
+(**Settings > Chain > Tails across presets: Cut** drops them instead). See the trails in [Delay](blocks.md#delay)
+and [Reverb](blocks.md#reverb) (under **More about**). Scenes switch without any gap.
 
 **Saving and renaming.**
 
@@ -32,7 +33,12 @@ holds another preset replaces it.
 
 ![The Preset page (the gear)](images/preset-page.png)
 
-**Deleting.** On the Preset page (the gear on Home), press **Delete preset**, then press it again within 3 seconds.
+**Volume.** The Preset page's first row is the preset's own volume, -24 to +12 dB (the same as **Mixer > This
+preset**): use it to even out presets. It is saved with the preset, the same in every scene; Home shows it after the
+name when it is not 0 dB.
+
+**Deleting.** On the Preset page (the gear on Home), press **Delete preset** (**Press again to delete it**), then
+press it again within 3 seconds.
 The preset in use is deleted and its slot becomes **Empty**; the sound stays as it is, with no preset loaded, until
 you load or save one. Its preset MIDI CC mappings go with it.
 
@@ -45,7 +51,18 @@ pick **Free chain (empty)** or **Fixed chain (the eight blocks)**. It makes the 
 **Preset NN** and loads it. HOME instead goes back to the list. A new Fixed preset starts with Gate, OD/FX, Amp and Cab
 on.
 
-The master volume, the global EQ and all Settings are not part of presets.
+**What a preset holds:** its chain (Fixed or Free, the blocks, their order, a Split's rows, each block's Output row),
+every block's settings, its four scenes, its own MIDI CC map ([This preset](midi-bluetooth-usb.md#your-own-cc-map)),
+and which amp slot and IR slot it uses (not the model or IR itself: see
+[Your own amp models and IRs](amp-models-and-irs.md)).
+
+**Not part of presets:** the master volume, the Global EQ, all Settings, the expression pedal's position, the loop and
+the drums.
+
+**Messages.** **Saved to NN: name**; **Could not save to NN** (the flash failed); **Preset NN deleted**;
+**No preset loaded** (Delete preset with none loaded). With no preset loaded the status bar says **No preset**. If the
+pedal can't read its flash at all, the footswitches say **Presets unavailable (flash)** and **Settings > Info > Flash**
+says **Not available**.
 
 ## Scenes
 

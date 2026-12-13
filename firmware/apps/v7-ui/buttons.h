@@ -23,6 +23,7 @@ static struct bstate bst SDRAM_BTN;
 
 static const uint16_t bind_default[BA_N] = {
     BB_HOME, BB_SYS, BB_SAVE, BB_GEQ, 0, BB_MOD(4) | BB_MOD(5), BB_MOD(6) | BB_MOD(7), 0, 0, 0, 0, 0, 0, 0,
+    0,                                                     /* (build 92: Mixer, no buttons) */
     BB_MOD(0), BB_MOD(1), BB_MOD(2), BB_MOD(3), BB_MOD(4), BB_MOD(5), BB_MOD(6), BB_MOD(7),
 };
 __attribute__((noipa)) static void bind_init(void)                                /* (before settings_defaults: these are the defaults) */
@@ -90,6 +91,7 @@ static void bind_fire(int a)
     case BA_PPREV: case BA_PNEXT: ctl_preset_step(a == BA_PNEXT ? 1 : -1, SRC_PEDAL); break;
     case BA_SPREV: case BA_SNEXT: ctl_scene_go(0, a == BA_SNEXT ? 1 : -1, SRC_PEDAL); break;
     case BA_FSMODE: fs_mode_next(); break;
+    case BA_MIXER: ui_page_button(&mixer_page); break;     /* build 92 (#19) */
     default:
         if (a >= BA_BLK0 && a < BA_BLK0 + 8) ui_block_button(mod_btn[a - BA_BLK0].block, mod_btn[a - BA_BLK0].name);
         else if (a >= BA_ON0 && a < BA_ON0 + 8) {
@@ -215,17 +217,21 @@ __attribute__((noipa)) static void groups_order(void)     /* (every pass: cheap 
                                                               Expression pedal shows: v62d: always on the full Dual Stomp,
                                                               or its Off would hide the switch back on; v62: the Tiny) */
     if (o == bst.order) return;
-    uint8_t ccn = CC_ROW0;
-    for (unsigned g = 0; g < NGROUPS; g++) if (groups[g].p == cc_rows && groups[g].n) ccn = groups[g].n;
+    uint8_t ccn = CC_ROW0, expn = 6;
+    for (unsigned g = 0; g < NGROUPS; g++) {
+        if (groups[g].p == cc_rows && groups[g].n) ccn = groups[g].n;
+        if (groups[g].p == exp_rows && groups[g].n) expn = groups[g].n;   /* (build 89) */
+    }
     int first = bst.order < 0, cur = first ? -1 : ui_settings_group(-1);
     const char *nm = cur >= 0 ? groups[cur].name : 0;
     int n = 0;
     for (unsigned g = 0; g < NGROUPS; g++) {
         struct ui_group d = groups_def[o & 1 ? groups_old[g] : g];
-        if (d.p == g_expr && !(o & 2)) continue;           /* v60: only with an expression pedal */
+        if (d.p == exp_rows && !(o & 2)) continue;           /* v60: only with an expression pedal */
         if ((o & 4) && (d.p == g_buttons || d.p == g_fslights)) continue;   /* v62: the Tiny: no such buttons, no lights */
         if (d.p == g_menuset) continue;                    /* (v62: below, after Footswitches) */
         if (d.p == cc_rows) d.n = ccn;
+        if (d.p == exp_rows) d.n = expn;
         groups[n++] = d;
         if (d.p == g_footswitch && (o & 4)) groups[n++] = (struct ui_group)GRP("Menu", g_menuset);   /* v62: the Tiny */
     }
