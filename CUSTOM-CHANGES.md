@@ -1,6 +1,6 @@
-# Custom build 98: Open Stomp 1.1.0 (build 92) plus our quality-of-life changes
+# Custom build 100: Open Stomp 1.1.1 (build 95) plus our quality-of-life changes
 
-Personal build, not an official release. Based on JackMechem's (Frank's) Open Stomp 1.1.0, GPL-3.0. Branch
+Personal build, not an official release. Based on JackMechem's (Frank's) Open Stomp 1.1.1, GPL-3.0. Branch
 `custom-qol-on-1.1.0` (local until pushed). The build number shows in Settings > Info > Firmware.
 
 ## What our changes add on top of 1.1.0
@@ -21,7 +21,9 @@ Personal build, not an official release. Based on JackMechem's (Frank's) Open St
 - **Three-letter capitalised tile labels** in the biggest type that fits.
 - **Overload shed order:** Gate, EQ and Mod together first, then Reverb, then Delay, then OD/FX; the Amp and Cab are never shed.
 
-## Taken out of our build so it fits (the module-code area is exactly the 48 KB minimum)
+## Taken out of our build so it fits
+- Frank's `crashtest` developer command (USB command line; it only exists to test the crash screens). His Tiny Stomp crash-screen fix
+  is in. (the module-code area is exactly the 48 KB minimum)
 - Our own output meter with the CLIP flash: Frank's overall meter under the preset name (Settings > Display > Level meters)
   does the job.
 - Frank's per-block meters (Home tiles, block pages, Mixer faders) and the per-block part of the status line (lvb=). The overall
@@ -36,6 +38,9 @@ build machine, so they did not run. stompflash check needs the pedal's own flash
 real pedal.
 
 ## Earlier builds
+Build 100 is the first on Frank's 1.1.1 (his build 95). Our numbers start at 100 so they never match his. Builds 95 to 98 were on 1.1.0 (build 92);
+build 98 = this without his 1.1.1 changes.
+Build 98: taps and the MIDI clock no longer overwrite the preset's own tempo.
 Build 97: a typed preset tempo applies exactly (no 1 BPM dead zone), and beat-to-BPM is rounded the same everywhere.
 Build 96: a scene switch recomputes the delays on Tempo at once (the splash showed the scene's old time first in build 95).
 Build 95: the same, but a scene switch briefly showed the scene's saved delay time before the tempo took over.
