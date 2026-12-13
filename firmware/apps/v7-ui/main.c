@@ -1106,6 +1106,7 @@ static unsigned p_gen(void) { return preset_gen; }
 static SDRAM_KEYS float sc_saved[SCENES][NKEYS], sc_live[SCENES][NKEYS];
 static int scene_cur, scene_vals, scene_pend = -1, scene_pend_src;
 static void tempo_show(void);
+static void dly_sync_poll(void);
 static int key_scened(unsigned k)                          /* a key that scenes can change */
 {
     volatile float *v = keys[k].v;
@@ -2306,6 +2307,7 @@ __attribute__((noipa)) static int ctl_scene_go(int c, int dir, int src)   /* noi
             if (key_scened(k) && *keys[k].v != sc_live[c][k]) *keys[k].v = sc_live[c][k];
         x_sync();                                          /* v58: (a copy's type from the scene: its values too) */
         dly_hold = s_dly_keep > 0.5f;                      /* build 86 */
+        dly_sync_poll();                                   /* custom: the delays on Tempo take the tempo now (the splash shows them) */
         scene_cur = c;
         ctl_src_scene = src;
         if (s_scn_splash > 0.5f) tempo_show();           /* b85: the one splash: scene, BPM and the delays */

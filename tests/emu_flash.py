@@ -1325,6 +1325,18 @@ if "command" in sym and "accept_upload" in sym:
     setf("delay_ms", 350); call("dly_sync_poll"); s3 = getf("delay_ms")                  # (as a load sets it): back to 500
     check("app (build 86): Sync: taps set the Delay on Tempo (375 ms), not Delay 2 on Own (600); a new Tap note and a "
           "loaded time follow the tempo at once", s1 == (375, 600) and s2 == 500 and s3 == 500, f"{s1} {s2} {s3}")
+    sv_ = {k_: getf(k_) for k_ in ("ptempo_on", "ptempo_bpm", "delay_sync", "delay_note", "delay_ms")}; sv_bt = rd(sym["tap_beat"]); sv_scn = struct.unpack("<f", mu.mem_read(sym["preset_scn"], 4))[0]
+    # custom: a scene switch: the delays on Tempo take the preset's tempo at once (the splash shows them), not the scene's saved time
+    setf("delay_sync", 0); setf("delay_note", 1); wr(sym["dly_hold"], 0); wr(sym["preset_settle"], 0); wf(sym["preset_scn"], 4.0)
+    setf("ptempo_on", 1.0); setf("ptempo_bpm", 100.0); call("fs_scope_sync"); call("dly_sync_poll")
+    call("ctl_scene_go", 1, 0, 0); setf("delay_ms", 700); call("ctl_scene_go", 0, 0, 0)
+    call("ctl_scene_go", 1, 0, 0); sw1 = getf("delay_ms"); bt1 = rd(sym["tap_beat"])         # (no poll between: the switch itself)
+    call("ctl_scene_go", 2, 0, 0); sw2 = getf("delay_ms"); bt2 = rd(sym["tap_beat"])
+    check("app (custom): a scene switch: the delay on Tempo is at the preset's tempo (100 BPM, dotted 1/8 = 450 ms) in every "
+          "scene at once, and the tempo is the same in all", (sw1, sw2, bt1, bt2) == (450.0, 450.0, 600, 600), f"{sw1} {sw2} {bt1} {bt2}")
+    call("ctl_scene_go", 0, 0, 0)                          # (put it all back for the checks that follow)
+    for k_, v_ in sv_.items(): setf(k_, v_)
+    wf(sym["preset_scn"], sv_scn); wr(sym["tap_beat"], sv_bt); call("fs_scope_sync"); call("dly_sync_poll"); call("scenes_reset")
     RS = 28                                                # struct ui_param: name, v, min, max, step, fmt, readonly, label
     def page_rows():                                       # the main Delay's page: (name, readonly) per row
         a_ = call("tv_page", 2, BUF) & 0xFFFFFFFF; n_ = bytes(mu.mem_read(BUF, 1))[0]
@@ -1728,6 +1740,7 @@ if "command" in sym and "accept_upload" in sym:
     cmd("events on"); feed()
     sv = {k_: getf(k_) for k_ in ("drive", "gate", "tone", "cab_ir")}
     setf("drive", 0.3); setf("gate", 0.0); setf("tone", 0.5); setf("cab_ir", 0.0)
+    call("dly_sync_poll")                                   # (custom: the pedal's main loop keeps the delays on Tempo at the tempo; the harness has none)
     r0 = reply("preset_save 8 Scenes"); feed()
     r2 = reply("scene 2"); m1, e1 = feed(); copy = (getf("drive"), getf("gate"))
     setf("drive", 0.8); setf("gate", 1.0); setf("cab_ir", 1.0)
