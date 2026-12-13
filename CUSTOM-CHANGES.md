@@ -31,3 +31,12 @@ real pedal.
 ## Earlier builds
 Build 94: the same without the per-scene level.
 - Build 83: Frank's 1.1.0-beta.1 (build 82) plus our changes (branch `custom-qol-on-beta1`).
+
+## Open notes for later (not changes)
+- **IR length and CPU:** with a 4096-sample cab IR (`IR_MAX`, `firmware/dsp/ir_conv.h`) the DSP load sits at about 78 to 82% on
+  the pedal (Michael, build 95, 2026-12-12). Shorter IRs cost much less. Left as it is. A lower cap would save CPU time and some
+  data-buffer RAM, but no ITCM code space (the effect-module pool is exactly at its 48 KB minimum). To raise with Frank when we
+  talk about CPU cost decisions. Not measured here.
+- **Bluetooth:** "Ready, not connected" with 4 errors was seen before any connection was tried. Our changes do not touch the
+  Bluetooth code. Not yet compared with stock 1.1.0; check when connecting.
+
