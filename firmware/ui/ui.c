@@ -1866,7 +1866,7 @@ static void page_clamp(void)                               /* a block page with 
     int r = rows(page);
     if (sel >= r) { sel = r > 0 ? r - 1 : 0; editing = 0; need_full = 1; }
 }
-static const char *splash_lbl = "BPM";
+static char splash_lbl[24] = "BPM";
 static int splash_ticks;                                   /* a tap's tempo, big, for ~2 s (50 ms ticks) */
 static char splash_bpm[8], splash_txt[112];                /* the delays' lines, '\n' apart: "Delay 2 (Tape) = 1/8 dot, 375 ms" */
 static void draw_splash(void)
@@ -1894,24 +1894,17 @@ static void draw_splash(void)
     ty += F_TITLE->height + 4;
     for (int i = 0; i < n; i++, ty += f->height + 3) text(LCD_W / 2 - lcd_text_width(t[i], f) / 2, ty, t[i], TEXT, PANEL, f);
 }
-void ui_tempo(unsigned bpm, const char *lines)
+void ui_tempo(unsigned bpm, int scene, const char *lines)   /* the one splash: the BPM big, "BPM  -  SCENE 2" under it, a line per delay */
 {
-    splash_lbl = "BPM";
+    char *o = put(splash_lbl, "BPM");
+    if (scene) o = put_u(put(o, "  -  SCENE "), (uint32_t)scene);
+    *o = 0;
     if (bpm) put_u(splash_bpm, bpm); else put(splash_bpm, "--");   /* (b88: no tempo yet) */
     int k = 0;
     for (; lines[k] && k < 111; k++) splash_txt[k] = lines[k];
     splash_txt[k] = 0;
     if (suspended) return;
     splash_ticks = 40;
-    draw_splash();
-}
-void ui_scene_splash(int scene)                            /* b85 */
-{
-    put_u(splash_bpm, (uint32_t)scene);
-    splash_txt[0] = 0;
-    splash_lbl = "SCENE";
-    if (suspended) return;
-    splash_ticks = 20;
     draw_splash();
 }
 static int layout_sig(void)                                /* Home's layout (tiles and their places) */

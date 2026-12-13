@@ -199,7 +199,6 @@ void ui_set_drums(const struct ui_drums *d);
 void ui_set_prefs(const struct ui_prefs *p);
 /* b85: the output meter across the top of Home: the average level in dB (0 = the nominal level), a clip light, and whether it is shown */
 /* b85: a scene change, big in the middle for about a second */
-void ui_scene_splash(int scene);
 /* the preset footswitch dir (-1 / +1) goes to, following the prefs (wrap), or -1 */
 int ui_step_preset(int dir);
 /* Chain order: pos[b] = position (0..n-1) of block b, kept a permutation by the app. Home draws the chain in
@@ -236,7 +235,7 @@ void ui_save_button(void);
 int ui_footswitch(int dir);
 /* A short message in the hint line (a then b), e.g. the preset a footswitch just loaded. */
 void ui_message(const char *a, const char *b);
-void ui_tempo(unsigned bpm, const char *lines);   /* tap tempo: a big BPM readout over the screen for ~2 s, with a line (up to 3, "\n" apart) per delay that is on */
+void ui_tempo(unsigned bpm, int scene, const char *lines);   /* tap tempo: a big BPM readout over the screen for ~2 s, with a line (up to 3, "\n" apart) per delay that is on */
 void ui_note(const char *a, const char *b, int scene);   /* as ui_message, but not over Home (it shows the preset / scene) */
 /* Output level (0..100 %), shown as text in the Home header. */
 void ui_level(int percent);

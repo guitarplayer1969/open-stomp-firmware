@@ -1103,6 +1103,7 @@ static unsigned p_gen(void) { return preset_gen; }
 #define SCENE_FULL UI_SAVE_SCENE_FULL                     /* p_save: more scene values than the record holds */
 static SDRAM_KEYS float sc_saved[SCENES][NKEYS], sc_live[SCENES][NKEYS];
 static int scene_cur, scene_vals, scene_pend = -1, scene_pend_src;
+static void tempo_show(void);
 static int key_scened(unsigned k)                          /* a key that scenes can change */
 {
     volatile float *v = keys[k].v;
@@ -2304,7 +2305,7 @@ __attribute__((noipa)) static int ctl_scene_go(int c, int dir, int src)   /* noi
         dly_hold = s_dly_keep > 0.5f;                      /* build 86 */
         scene_cur = c;
         ctl_src_scene = src;
-        if (s_scn_splash > 0.5f) ui_scene_splash(c + 1);   /* b85 */
+        if (s_scn_splash > 0.5f) tempo_show();           /* b85: the one splash: scene, BPM and the delays */
     }
     char m[12];
     fmt_u(put(m, "Scene "), (uint32_t)c + 1)[0] = 0;
@@ -3494,7 +3495,7 @@ static void tempo_show(void)                             /* b88: the tempo reado
         o = put(fmt_u(put(o, ", "), (uint32_t)(b == 6 ? delay_time : xk[x][4])), " ms");
     }
     *o = 0;
-    ui_tempo(tap_beat ? 60000u / tap_beat : 0u, tx);
+    ui_tempo(tap_beat ? 60000u / tap_beat : 0u, scene_cur + 1, tx);
 }
 static void tempo_set(uint32_t beat, int show)             /* a beat in ms (100..2000): the delays on Tempo follow (their Sync) */
 {
