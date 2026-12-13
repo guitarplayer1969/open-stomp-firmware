@@ -1,24 +1,31 @@
-# Custom changes on Open Stomp 1.1.0-beta.1 (build 82), custom build 83
+# Custom build 94: Open Stomp 1.1.0 (build 92) plus our quality-of-life changes
 
-This branch is Frank's beta tag plus our quality-of-life changes only. We did not touch his blocks, the SDK or the
-module loader, and our own effects are not built in: they are separate modules (firmware/sdk/mh, .osfx files).
-All new code is ours; nothing was copied from Soran or Strymon.
+Personal build, not an official release. Based on JackMechem's (Frank's) Open Stomp 1.1.0, GPL-3.0. Branch
+`custom-qol-on-1.1.0` (local until pushed). The build number shows in Settings > Info > Firmware.
 
-What we added:
-- **Per-preset tempo.** Preset page > Tempo (Not set, 40..240 BPM), saved with the preset; loading the preset sets the tempo
-  (Not set: the tempo carries over). Taps update it. Settings > Footswitches > Preset: Tempo (This Preset / Global).
-- **Per-preset footswitch jobs** (Preset: Switches For, Preset: Starts In), **long-press jobs** per footswitch in Stomp mode
-  with a Long Press Time, and the job "Delay: next subdivision".
-- **Preset range** (Settings > Footswitches > Presets: First / Last) for next / previous preset.
-- **Scenes Used** (Preset page): next / previous scene cycles only the scenes in use. Scene splash (Settings > Display).
-- **Home output meter** across the top with a CLIP light, and the Preset page "Output level" row ("---" at or below -30 dB).
-- **Tap tempo splash** and a three-letter capitalised tile label for each chain tile (biggest type that fits).
-- **Overload shed order.** When the DSP falls behind: Gate, EQ and Mod together first, then Reverb, then Delay, then OD/FX.
-  The Amp and the Cab are never shed (if they alone overload, only "DSP overload" shows).
-- Tests: tests/emu_flash.py (new rows, keys, shed order), tests/emu_solo.py ignores the transient status line.
+## What our changes add on top of 1.1.0
+- **Per-preset tempo.** A preset can keep its own BPM (Preset page > Tempo, "Not set" at the bottom: the tempo carries over).
+  Loading the preset sets that tempo first; Frank's Delay Sync then sets the times of the delays that are on Tempo (a delay on
+  Own keeps its time). Tapping a tempo also updates the preset's BPM while its own tempo is on.
+- **Per-preset footswitch jobs** and long-press jobs, Delay next subdivision, preset range, Scenes Used.
+- **One splash for tap tempo and scene change:** the BPM big, "BPM - SCENE n" under it, a line per delay (type, note, ms).
+- **Three-letter capitalised tile labels** in the biggest type that fits.
+- **Overload shed order:** Gate, EQ and Mod together first, then Reverb, then Delay, then OD/FX; the Amp and Cab are never shed.
 
-The desktop checks and the emulator suites pass (run_all); fxdsp_check and modfx_check need qemu-system-arm, which the
-build machine here does not have, so they did not run.
+## Taken out of our build so it fits (the module-code area is exactly the 48 KB minimum)
+- Our own output meter with the CLIP flash: Frank's overall meter under the preset name (Settings > Display > Level meters)
+  does the job.
+- Frank's per-block meters (Home tiles, block pages, Mixer faders) and the per-block part of the status line (lvb=). The overall
+  meter and the status line's lv= stay.
 
-Not included on purpose: Preset Level and per-scene levels, block output levels, Cab Length (his replaces ours),
-Freeze, Cloud, Shimmer, Smear, Ice and our drives as built-in blocks.
+## Not included
+Preset Level and per-scene levels (his This preset volume covers the preset; a per-scene level on the Mixer is planned), block
+output levels, Freeze, pitch effects, and our drives and effects as built-in blocks (they are separate .osfx modules).
+
+## Checked
+The desktop checks and emulator suites pass (run_all). fxdsp_check and modfx_check need qemu-system-arm, not available on the
+build machine, so they did not run. stompflash check needs the pedal's own flash backup, so it was not run. Not heard or seen on a
+real pedal.
+
+## Earlier builds
+- Build 83: Frank's 1.1.0-beta.1 (build 82) plus our changes (branch `custom-qol-on-beta1`).
