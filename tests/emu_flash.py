@@ -588,7 +588,7 @@ if "command" in sym and "accept_upload" in sym:
     check("app: keys[] found (v33's 96 + Mod type and 29 knobs, Delay type, note and 13, Reverb type and 15; v39 cab cuts; "
           "v58: the free chain and the copies' 84; v60e: the Wah's 6; v73: amp_mode, cab_len; build 83: the Split's 6, rows 15, "
           "Stereo / Mono 11; build 86: delay_sync; build 92: p_vol)",
-          len(keyaddr) == 258 + 54 + 34 + 9 and "p_vol" in keyaddr and "delay_sync" in keyaddr and "split_pan_b" in keyaddr and "row_wah" in keyaddr and "mono_rev2" in keyaddr and "od_m7" in keyaddr and "rev2_k7" in keyaddr and "amp_mode" in keyaddr and "cab_len" in keyaddr and "pos_wah" in keyaddr and "wah_level" in keyaddr and "chain_free" in keyaddr and "rev2_k3" in keyaddr and "eq3_k15" in keyaddr and "pos_delay3" in keyaddr
+          len(keyaddr) == 258 + 54 + 34 + 8 and "p_vol" in keyaddr and "delay_sync" in keyaddr and "split_pan_b" in keyaddr and "row_wah" in keyaddr and "mono_rev2" in keyaddr and "od_m7" in keyaddr and "rev2_k7" in keyaddr and "amp_mode" in keyaddr and "cab_len" in keyaddr and "pos_wah" in keyaddr and "wah_level" in keyaddr and "chain_free" in keyaddr and "rev2_k3" in keyaddr and "eq3_k15" in keyaddr and "pos_delay3" in keyaddr
           and "cab_lcut" in keyaddr and "cab_hcut" in keyaddr and "shim_mix" in keyaddr and "env_mode" in keyaddr and "tape_age" in keyaddr and "rev_mix" in keyaddr and "stdrive_filter" in keyaddr and "eq10_level" in keyaddr
           and "eq_bass" in keyaddr and "eq_mid_hz" in keyaddr, f"({len(keyaddr)})")
     # power-on defaults, as main() records them (v58: after the copies get their types' defaults; then their UI table)
@@ -2499,7 +2499,7 @@ if "command" in sym and "accept_upload" in sym:
     call("ui_set_preset_page", sym["preset_page"]); call("ui_input", 0, 0, 1)
     call("ui_input", -9, 0, 0); q0 = ustr(); call("ui_input", 1, 0, 0); q1 = ustr(); call("ui_input", 1, 0, 0); q2 = ustr()
     call("ui_input", -1, 0, 0); call("ui_input", 0, 1, 0); q3 = ustr()
-    call("ui_input", 3, 0, 0); q3b = ustr()                                   # custom: Output level, Tempo, Scenes Used come first
+    call("ui_input", 2, 0, 0); q3b = ustr()                                   # custom: Tempo, Scenes Used come first
     call("ui_input", 1, 0, 0); call("ui_input", 0, 1, 0); q4 = reply("chain")   # then Volume (build 92), then the Chain row: Free -> Fixed
     call("ui_input", 0, 0, 1); q5 = ustr()
     call("ui_input", 0, 1, 0); call("ui_block_button", 2, 0); q6 = ustr(); call("ui_input", 0, 0, 1)

@@ -10,7 +10,7 @@
 enum ui_fmt { UI_TENTH, UI_PCT, UI_DB, UI_MS, UI_LIST, UI_HZ, UI_ONOFF, UI_ACTION, UI_Q, UI_LCUT, UI_HCUT, UI_CENT,
               UI_NUM, UI_SEMI, UI_PAN,     /* v77: a number (3 figures), semitones; build 83: -1..1, "L 40" / "C" / "R 40" */
               UI_DBH, UI_DBOFF,            /* build 92: dB to the half ("-2.5 dB"); whole dB, "Off" at min */
-              UI_SECS, UI_METER, UI_BPM }; /* custom: seconds, the output meter, a tempo */
+              UI_SECS, UI_BPM };           /* custom: seconds, a tempo */
 /* 0..1 as 0.0-10.0 | % | dB | ms | label(i) | Hz | On/Off | a button | a filter Q | Hz, "Off" at min | Hz, "Off" at max |
  * cents */
 /* UI_ONOFF: a switch (0 / 1): a press flips it, no edit mode */
@@ -198,7 +198,6 @@ void ui_set_drums(const struct ui_drums *d);
 #define UI_SAVE_SCENE_FULL    (-30)    /* P->save: the scenes hold more changed values than a preset can store */
 void ui_set_prefs(const struct ui_prefs *p);
 /* b85: the output meter across the top of Home: the average level in dB (0 = the nominal level), a clip light, and whether it is shown */
-void ui_meter(int db, int clip, int on);
 /* b85: a scene change, big in the middle for about a second */
 void ui_scene_splash(int scene);
 /* the preset footswitch dir (-1 / +1) goes to, following the prefs (wrap), or -1 */

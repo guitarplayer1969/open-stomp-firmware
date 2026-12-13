@@ -105,8 +105,7 @@ static volatile float mod_on = 0, mod_type = 0, rev_on = 0, rev_type = 0, delay_
 /* Per preset (custom): its own footswitch jobs (pfs_on; pfs_mode: the mode it starts in, 4: as it is) and its own tempo
  * (ptempo_on, ptempo_bpm); stored with the preset like any key (see fs_scope_sync) */
 static volatile float preset_scn = 4;                                   /* b83: scenes used: next / previous scene cycles 1..this (per preset) */
-static volatile float s_home_meter = 1, s_scn_splash = 1;               /* b85: Settings: the meter across Home; the scene splash */
-static volatile float s_meter_db = -30;                                  /* b78: the output meter (the Preset page), dB, whole */
+static volatile float s_scn_splash = 1;                                  /* b85: Settings: the scene splash */
 static volatile float pfs_on = 0, pfs_mode = 4, pfs_l = 10, pfs_r = 8, pfs_hl = 0, pfs_hr = 0, ptempo_on = 1, ptempo_bpm = 39;   /* (b91: a preset keeps its own tempo by default; 39 = not set: the tempo carries over) */
 static volatile float delay_sync = 0;                      /* build 86: Sync: 0 Tempo (time = tempo x Tap note), 1 Own */
 static volatile float s_dly_keep = 0;                      /* build 86: 1: a load keeps its delays' saved times (as before) */
@@ -1578,7 +1577,6 @@ static const struct ui_param g_display[] = {
     {"Chain tiles show", &s_tiles, 0, 2, 1, UI_LIST, 0, lab_tiles},
     {"Footswitch bar", &s_bar, 0, 1, 1, UI_ONOFF, 0, 0},
     {"DSP load", &s_dsp, 0, 1, 1, UI_ONOFF, 0, 0},
-    {"Output Meter", &s_home_meter, 0, 1, 1, UI_ONOFF, 0, 0},   /* b85: across the top of Home */
     {"Scene Splash", &s_scn_splash, 0, 1, 1, UI_ONOFF, 0, 0},
     {"Battery", &s_battery, 0, 3, 1, UI_LIST, 0, lab_battery},
     {"Edited mark", &s_edited_word, 0, 1, 1, UI_LIST, 0, lab_edited},
@@ -1782,7 +1780,6 @@ __attribute__((noipa)) static const char *act_pp_delete(int k)
     return 0;
 }
 static const struct ui_param g_preset[] = {
-    {"Output level", &s_meter_db, -30, 12, 1, UI_METER, 1, 0},       /* b78: before the master knob */
     {"Tempo", &ptempo_bpm, 39, 240, 1, UI_BPM, 0, 0},                 /* b93: the song tempo, saved with the preset (Not set at the bottom) */
     {"Scenes Used", &preset_scn, 1, 4, 1, UI_LIST, 0, lab_num},   /* b83 */
     {"Volume", &p_vol, -24, 12, 0.5f, UI_DBH, 0, 0},       /* build 92 (#19): the Mixer's This preset */
@@ -1829,7 +1826,7 @@ static struct ui_group groups[NGROUPS];                    /* (as shown: v55: th
 static const struct { const char *key; volatile float *v; float lo, hi; } skeys[] = {
     {"charge_usb", &set_charge_usb, 0, 1}, {"theme", &set_theme, 0, UI_THEMES},
     {"name_size", &s_name_size, 0, 2}, {"tiles", &s_tiles, 0, 2}, {"fs_bar", &s_bar, 0, 1},
-    {"show_dsp", &s_dsp, 0, 1}, {"home_meter", &s_home_meter, 0, 1}, {"scene_splash", &s_scn_splash, 0, 1}, {"battery", &s_battery, 0, 3}, {"edited_mark", &s_edited_word, 0, 1}, {"msg_time", &s_msg, 0, 3},
+    {"show_dsp", &s_dsp, 0, 1}, {"scene_splash", &s_scn_splash, 0, 1}, {"battery", &s_battery, 0, 3}, {"edited_mark", &s_edited_word, 0, 1}, {"msg_time", &s_msg, 0, 3},
     {"knob_rev", &s_knob_rev, 0, 1}, {"accel", &s_accel, 0, 2}, {"hold_move", &s_hold, 0, 4},
     {"list_load", &s_list_load, 0, 1}, {"module_btn", &s_module, 0, 1},
     {"fs_left", &s_fs_l, 0, FS_LAST}, {"fs_right", &s_fs_r, 0, FS_LAST},   /* (v43: Stomp mode's jobs; names kept: Manager) */
@@ -4158,19 +4155,6 @@ int main(void)
             info_dsp = (int)((uint64_t)s.dsp_cycles * 1000u / period);
             if (info_dsp > info_dsp_max) info_dsp_max = info_dsp;
             info_in_db10 = db10(s.peak[0]);
-            {                                              /* b85: the output meter: the chain's average before the master knob, 0 dB = -18 dBFS; a clip light on peaks */
-                static float m_avg; static int m_clip, m_rec, m_ph;
-                float pk = dsp_peak_take();
-                m_avg += (dsp_msq_take() - m_avg) * 0.5f;           /* (~0.2 s) */
-                int t = db10(m_avg > 0.0f ? (uint32_t)(m_avg * 2147483648.0f) : 0u) / 2;   /* (10 log10 of the mean square) */
-                int d = t <= -480 ? -30 : (t + (t < 0 ? -5 : 5)) / 10 + 18;
-                if (pk >= 0.98f) { if (m_rec > 0) m_clip = 10; m_rec = 20; }   /* b88: CLIP only on repeated clips: a second within 2 s lights it for ~1 s */
-                else { if (m_rec > 0) m_rec--; if (m_clip > 0) m_clip--; }
-                m_ph++;
-                d = d < -30 ? -30 : d > 12 ? 12 : d;
-                s_meter_db = (float)(d + (m_clip ? 1000 : 0));      /* (>= 500: the clip light) */
-                ui_meter(d, m_clip != 0 && (m_ph & 2), s_home_meter > 0.5f);   /* (flashing: 200 ms on, 200 ms off) */
-            }
             info_ovl = s.overloads; info_err = s.errors[0] + s.errors[1];
         }
         if (ms - last_rate >= 1000) {                              /* frames and time sampled together */

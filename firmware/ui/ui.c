@@ -174,7 +174,6 @@ static void fmt_value(char *o, const struct ui_param *p, float v)
         put(o, " dB");
         break;
     }
-    case UI_METER: { int mv = iround(v) - (v >= 500 ? 1000 : 0); if (mv <= -30) o = put(o, "---"); else o = put_i(o, mv); put(o, " dB"); break; }   /* (b91: no signal: ---) */
     case UI_MS:    o = put_u(o, (uint32_t)iround(v)); put(o, " ms"); break;
     case UI_HZ:
         if (v < 9.95f) { int t = iround(v * 10.0f); o = put_u(o, (uint32_t)(t / 10)); *o++ = '.'; o = put_u(o, (uint32_t)(t % 10)); put(o, " Hz"); }
@@ -546,9 +545,6 @@ static void status_left(char *o)
     if (page >= 0 || (mode && mode != MODE_MOVE)) { o += 2; *o++ = ' '; *o++ = ' '; fit(o, nm, F_SMALL, 120); }
 }
 static int st_menu(void) { return MICON() && !mode && page < 0 ? 1 + (on_preset == 5) : 0; }   /* v62c: 2 the knob's on it */
-static void draw_meter(void);
-static int m_x;
-static void meter_bar(int x0, int y, int w, int h, int db, int clip, int marks);
 static void draw_status(void)
 {
     char left[48], b[16];
@@ -565,8 +561,6 @@ static void draw_status(void)
     int x;
     if (home_n) x = x0 - 22;                                /* b86: Home: the number is in front of the name; the meter starts here */
     else x = text(x0, 1, left, DIM, BG, F_SMALL);
-    m_x = home_n ? x + 22 : 0;
-    if (home_n) draw_meter();
     if (edited && PF.edited_word) x = text(x + 8, 1, "Edited", ACCENT, BG, F_SMALL);
     else if (edited && (page >= 0 || mode)) x = text(x + 1, 1, "*", ACCENT, BG, F_SMALL);   /* v60g (Home: by the big name) */
     int xr = 312;
@@ -1792,11 +1786,6 @@ static void set_row(int r)
         chev(295, y + 10, 1, ed ? ACCENT : OFF);
     } else if (p->fmt == UI_ACTION) {
         text_right(300, y + 6, buf, s ? ACCENT : DIM, bg, F_SMALL);
-    } else if (p->fmt == UI_METER) {                       /* b85: the output average before the master knob, -30 .. +12 dB (0 = nominal); a clip light */
-        int v = iround(*p->v), clip = v >= 500;
-        v -= clip ? 1000 : 0;
-        meter_bar(112, y + 6, 100, 13, v, clip, 0);
-        text_right(300, y + 4, buf, v >= 4 ? RED : TEXT, bg, F_BODY);
     } else {
         text_right(300, y + 4, buf, ed ? ACCENT : on ? GREEN : p->fmt == UI_ONOFF ? DIM : TEXT, bg, F_BODY);
     }
@@ -1924,42 +1913,6 @@ void ui_scene_splash(int scene)                            /* b85 */
     if (suspended) return;
     splash_ticks = 20;
     draw_splash();
-}
-/* b85/b86: the output meter: a short, thick bar in Home's status bar, -30 .. +12 dB (0 = the nominal level); markers stick out above and below it: small at -24 / -12 / +6, big at 0 */
-static void meter_bar(int x0, int y, int w, int h, int db, int clip, int marks)   /* b86: one meter for Home and the Preset page: a white outline, green to 0 dB, yellow to +3, red above, a clip light */
-{
-    lcd_fill(x0 - 1, y - 1, w + 2, h + 2, TEXT);
-    lcd_fill(x0, y, w, h, marks ? BG : RGB565(96, 102, 114));         /* b88: Home: the empty part is the screen itself (no grey with no signal) */
-    int f = (db < -30 ? 0 : db > 12 ? 42 : db + 30) * w / 42, gw = 30 * w / 42, yw = 33 * w / 42;
-    lcd_fill(x0, y, f < gw ? f : gw, h, RGB565(40, 205, 50));
-    if (f > gw) lcd_fill(x0 + gw, y, (f < yw ? f : yw) - gw, h, RGB565(240, 200, 60));
-    if (f > yw) lcd_fill(x0 + yw, y, f - yw, h, RED);
-    for (int i = marks ? 0 : 2; i < 4; i++) {                              /* black markers inside the bar at -24 / -12 / 0 / +6 dB; 0 (the target) is wider */
-        int tx = x0 + (i == 3 ? 36 : i * 12 + 6) * w / 42 - (i == 2);
-        lcd_fill(tx, y, i == 2 ? 3 : 1, h, BG);
-        if (!marks) break;
-    }
-    if (clip && !marks) lcd_fill(x0 + w + 3, y - 1, 8, h + 2, RED);   /* (Home: the word CLIP, draw_meter) */
-}
-static int m_db = -30, m_clip, m_on = 1;
-static void draw_meter(void)
-{
-    const int x0 = m_x;
-    if (!x0) return;
-    int cw = lcd_text_width("CLIP", F_SMALL);
-    int w = LCD_W / 2 - 8 - x0 - cw;                                         /* out to about the middle of the screen, less the room for CLIP (b88) */
-    w = w > 144 ? 144 : w < 42 ? 42 : w;
-    lcd_fill(x0 - 4, 0, w + 10 + cw, ST_H, BG);
-    if (m_on) {
-        meter_bar(x0, 5, w, 10, m_db, 0, 1);
-        if (m_clip) text(x0 + w + 6, 1, "CLIP", RED, BG, F_SMALL);          /* b88: flashes on repeated clips (the main loop decides) */
-    }
-}
-void ui_meter(int db, int clip, int on)
-{
-    if (db == m_db && clip == m_clip && on == m_on) return;
-    m_db = db; m_clip = clip; m_on = on;
-    if (!suspended && page < 0 && mode == 0 && !splash_ticks) draw_meter();
 }
 static int layout_sig(void)                                /* Home's layout (tiles and their places) */
 {
