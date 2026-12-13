@@ -1163,7 +1163,7 @@ static void draw_add_tile(int which)                      /* v59b: small: "+" be
         lcd_fill(cx - 5, cy - 1, 10, 2, c); lcd_fill(cx - 1, cy - 5, 2, 10, c);
     } else text(x + (w - lcd_text_width("+ Add a block", F_BODY)) / 2, y + (h - F_BODY->height) / 2 + 1, "+ Add a block", c, BG, F_BODY);
 }
-static int tile_mtr(int b) { (void)b; return 0; }   /* TEST: no per-block tile meters */
+static int tile_mtr(int b) { (void)b; return 0; }   /* custom: no per-block tile meters (build 94: frees module-code space) */
 static uint16_t tile_bg(int b, int d, int mv, int on)    /* (a tile's own colour) */
 {
     return mv ? ACCENT : d == 0 ? (on ? mix(BG, bcol(b), 10) : TRACK) : on ? PANEL : TRACK;
@@ -1351,7 +1351,7 @@ static void draw_panel(void)
 static int row_param(int b, int r) { return r - (has_on(b) ? 1 : 0); }   /* < 0: the header card */
 /* build 92 (#19): a chain block's page: its In and Out meters in the card, left of On / Off */
 #define CM_LEN 52               /* (the bars) */
-static int card_mtr(int b) { (void)b; return 0; }   /* TEST */
+static int card_mtr(int b) { (void)b; return 0; }   /* custom: no per-block meters */
 static int card_mx(int b) { return (has_on(b) ? LCD_W - 14 - 44 - 12 : LCD_W - 16) - CM_LEN; }   /* the bars' left */
 static int card_tw(int b, int w) { return card_mtr(b) ? card_mx(b) - lcd_text_width("Out", F_SMALL) - 6 - 12 - (28 + (KO(UI_KO_ON) ? BACK_W + 6 : 0)) : w; }
 static uint32_t h_mcard;
@@ -1410,7 +1410,7 @@ static uint32_t card_hash(void)
 /* build 92 (#19): a page of rows with meters (the Mixer): row pi's meter, under its bar (-1: none) */
 static int row_mtr(int pi)
 {
-    (void)pi; return -1;   /* TEST */
+    (void)pi; return -1;   /* custom: no per-block meters */
     if (!M || !M->rows || !M->row_mtr || page < 0 || PRM0(page) != M->rows || pi < 0 || pi >= NP(page)) return -1;
     return M->row_mtr[pi];
 }
