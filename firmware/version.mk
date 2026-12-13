@@ -1,9 +1,9 @@
 # Open Stomp firmware version: the one place it is set (docs/VERSIONING.md).
 #   VERSION  MAJOR.MINOR.PATCH (semantic versioning): what users see; bump it for every release.
 #   BUILD    goes up by one for every update file that is flashed or published, release or not; never reused.
-VERSION = 1.1.0
-# (ours: Frank's 1.1.0 is build 92; 94 adds per-preset tempo and our other custom changes)
-BUILD = 98
+VERSION = 1.1.1
+# (ours: Frank's 1.1.1 is build 95; ours start at 100 so the two never show the same number)
+BUILD = 100
 #   MIN_MANAGER  the oldest Open Stomp Manager that can install this firmware; the release workflow publishes it in
 #   the release's manifest (open-stomp-<VERSION>.json), and older Managers then say "update the Manager first".
 MIN_MANAGER = 0.11.0
