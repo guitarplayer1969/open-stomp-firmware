@@ -603,7 +603,7 @@ if "command" in sym and "accept_upload" in sym:
     for k_, v_ in (("s_fs_mode", 2.0), ("s_both_tap", 1.0), ("s_both_hold", 2.0), ("s_fs_l", 0.0), ("s_fs_r", 1.0)):
         mu.mem_write(sym[k_], struct.pack("<f", v_))
     PF_LIST_HOLD = 18
-    assert next(x["st_size"] for x in elf.get_section_by_name(".symtab").iter_symbols() if x.name == "PF") == 26                # (v57: + fs_tag_bg at 20; v60g: edited_word at 22; knob_only 23; beat 24)
+    assert next(x["st_size"] for x in elf.get_section_by_name(".symtab").iter_symbols() if x.name == "PF") == 36                # (v57: + fs_tag_bg at 20; v60g: edited_word at 22; knob_only 23; beat 24; custom: fs_txt pointers at 28)
     mu.mem_write(sym["PF"] + PF_LIST_HOLD, b"\x01")
     call("bind_init"); call("settings_defaults")          # (v56: as main: the buttons first)
     call("scenes_reset")                                  # (as main does: four copies of the defaults)
@@ -939,12 +939,16 @@ if "command" in sym and "accept_upload" in sym:
           and flat == [20, 0, 100, 0, 250, 1, 0, 800, struct.unpack("<f", struct.pack("<f", 0.9))[0], 0, 2500, 1, 0, 3000, 20000, 0]
           and gcut == (40.0, 10000.0) and pk == "pick:0", f"{p0} {mid} {p2} {pc} {p1} {flat} {gcut} {pk}")
     call("ui_sys_button"); call("ui_input", 0, 0, 0); call("ui_input", 0, 1, 0)   # Footswitches > Stomp: left (row 8, v43c)
-    call("ui_input", 12, 0, 0)                                             # (v45: Cycle: Looper above; custom: + 4 rows at the top (b91: Preset: BPM))
+    call("ui_input", 9, 0, 0)                                              # (v45: Cycle: Looper above; custom: the preset rows moved to the Preset page)
     wh = call("ui_wants_hold"); call("ui_hold"); sp = ustr()
     call("ui_input", 4, 0, 0); call("ui_input", 0, 1, 0); sb = ustr(); fsl = fl(sym["s_fs_l"])
     call("ui_sys_button"); sc = ustr()
     check("app: Settings list rows open as a list too (Footswitches > Stomp: left): pick, back on the page; SYS closes",
-          wh == 1 and sp == "pick:0" and sb == "settings:0.12" and fsl == 4.0 and sc == "home:preset", f"{wh} {sp} {sb} {fsl} {sc}")
+          wh == 1 and sp == "pick:0" and sb == "settings:0.9" and fsl == 4.0 and sc == "home:preset", f"{wh} {sp} {sb} {fsl} {sc}")
+    # custom (build 101): the Tuner is a footswitch job (Stomp, Long press): Stomp: left = Tuner opens it
+    mu.mem_write(sym["s_fs_l"], struct.pack("<f", 20.0))
+    t0 = mu.mem_read(sym["tun_on"], 1)[0]; call("fs_action", 0); t1 = mu.mem_read(sym["tun_on"], 1)[0]; call("tuner_set", 0)
+    check("app (build 101): the Tuner as a footswitch job: Stomp left = Tuner opens the tuner", t0 == 0 and t1 == 1, f"{t0} {t1}")
     mu.mem_write(sym["s_fs_l"], struct.pack("<f", 0.0))
     pc0 = rd(sym["preset_cur"])
     call("ui_input", 0, 1, 0); sl0 = ustr()                              # the preset list, at the current one
@@ -1247,6 +1251,33 @@ if "command" in sym and "accept_upload" in sym:
     n4 = fl(sym["delay_note"]); fsi(0, 1, 2, 85200); fsi(0, 0, 0, 85300); n5 = fl(sym["delay_note"])
     check("app: footswitch job 'Delay: next subdivision' steps the Tap note 1/4 > 1/8 dot > 1/8 > 1/8 trip > 1/16 and round",
           (n0, n1, n4, n5) == (3.0, 4.0, 2.0, 3.0), f"{n0} {n1} {n4} {n5}")
+    # build 105: the subdivision job cycles first .. last only (settings fs_sub_lo / fs_sub_hi)
+    def sub_press(t_): fsi(0, 1, 2, t_); fsi(0, 0, 0, t_ + 100); return fl(sym["delay_note"])
+    wf(sym["s_sub_lo"], 0.0); wf(sym["s_sub_hi"], 2.0); wf(sym["delay_note"], 4.0)
+    r1 = [sub_press(86000 + q_ * 300) for q_ in range(4)]                            # 1/16 is outside: first; then 1/8 dot, 1/8, round
+    wf(sym["s_sub_lo"], 1.0); wf(sym["delay_note"], 0.0)
+    r2 = [sub_press(88000 + q_ * 300) for q_ in range(4)]                            # alternate 1/8 dot and 1/8
+    wf(sym["s_sub_lo"], 2.0); wf(sym["s_sub_hi"], 1.0); wf(sym["delay_note"], 4.0)
+    r3 = [sub_press(90000 + q_ * 300) for q_ in range(2)]                            # a last below the first: stays on the first
+    wf(sym["s_sub_lo"], 0.0); wf(sym["s_sub_hi"], 4.0); wf(sym["delay_note"], 3.0)
+    r4 = [sub_press(92000 + q_ * 300) for q_ in range(2)]                            # the defaults: all five, as before
+    check("app: Delay: next subdivision cycles only the notes from Subdivision First to Last (1/4..1/8, 1/8 dot..1/8, Last below First, the defaults)",
+          r1 == [0.0, 1.0, 2.0, 0.0] and r2 == [1.0, 2.0, 1.0, 2.0] and r3 == [2.0, 2.0] and r4 == [4.0, 0.0], f"{r1} {r2} {r3} {r4}")
+    # build 105: footswitch jobs for the extra copies (23 + x_on index: Delay 2 is 29), only while the copy is in the chain
+    cstr_ = lambda a_: bytes(mu.mem_read(a_, 24)).split(b"\0")[0].decode()
+    FSX_ = 23                                              # the first copy job: after Home (22) with 8 blocks
+    old_cf, old_cp = fl(sym["chain_free"]), fl(sym["chain_pos"] + 4 * 14)
+    wf(sym["chain_free"], 1.0); wf(sym["chain_pos"] + 4 * 14, -1.0); call("chain_normalize"); wf(sym["x_on"] + 4 * 6, 0.0)
+    wf(sym["s_fs_r"], float(FSX_ + 6)); wf(sym["s_fs_lights"], 1.0)
+    fsi(0, 1, 2, 94000); fsi(0, 0, 0, 94100); c0 = fl(sym["x_on"] + 4 * 6); m0 = cstr_(sym["msg"])
+    wf(sym["chain_pos"] + 4 * 14, 8.0); call("chain_normalize")
+    fsi(0, 1, 2, 94400); fsi(0, 0, 0, 94500); c1 = fl(sym["x_on"] + 4 * 6); lit1 = call("fs_lit", 1, 0); m1 = cstr_(sym["msg"])
+    lab1 = cstr_(call("lab_fs", FSX_ + 6)); bar1 = cstr_(sym["inst_nm"] + 12 * 14)      # (the bar text is this name)
+    fsi(0, 1, 2, 94800); fsi(0, 0, 0, 94900); c2 = fl(sym["x_on"] + 4 * 6); lit2 = call("fs_lit", 1, 0)
+    wf(sym["chain_pos"] + 4 * 14, old_cp); wf(sym["chain_free"], old_cf); call("chain_normalize"); wf(sym["x_on"] + 4 * 6, 0.0)
+    check("app: footswitch job 'Delay 2 on/off' (a copy): nothing while it is not in the chain, then on / off with its light, name and bar text",
+          c0 == 0.0 and "not in chain" in m0 and c1 == 1.0 and lit1 and m1.endswith(" on") and c2 == 0.0 and not lit2
+          and lab1 == "Delay 2 on/off" and bar1 == "Delay 2", f"{c0} {m0!r} {c1} {lit1} {m1!r} {c2} {lit2} {lab1!r} {bar1!r}")
     wf(sym["s_fs_mode"], md_)
     wf(sym["s_fs_l"], 0.0); wf(sym["s_fs_r"], 1.0)
     # audio
@@ -1505,6 +1536,19 @@ if "command" in sym and "accept_upload" in sym:
     midi((0xC0, 98)); pc99 = rb("preset_cur"); feed()
     check("app: MIDI: program change 6 loads preset 7 (one ' midi' event, nothing sent back); an empty preset: nothing",
           pc7 == 6 and m3 == [] and e3 == ["ev preset=7.000 midi"] and pc99 == 6, f"{pc7} {m3} {e3} {pc99}")
+    # custom (build 102): CC 75 starts / stops the drums (64 and up: start); CC 76 goes straight to Home
+    call("drums_init", DR) if False else None
+    wr(sym["dr_on"], 0)
+    midi((0xB0, 75, 127)); dc1 = rb("dr_on"); midi((0xB0, 75, 0)); dc0 = rb("dr_on")
+    call("ui_sys_button"); in_menu = ustr(); midi((0xB0, 76, 127)); at_home = ustr(); feed()
+    check("app (build 102): CC 75 starts and stops the drums; CC 76 leaves Settings for Home", dc1 == 1 and dc0 == 0
+          and in_menu.startswith("settings") and at_home.startswith("home"), f"{dc1} {dc0} {in_menu} {at_home}")
+    # custom (build 102): Tap both can be any footswitch job: 24 = 3 + the Drums job (21) starts the drums; Hold both the same list
+    tb_ = rb_f("s_both_tap"); wf(sym["s_both_tap"], 24.0); wr(sym["dr_on"], 0)
+    wr(sym["rem_fs"], 2); fsi(0, 0, 0, 5020); b_on = rb("dr_on")
+    wr(sym["rem_fs"], 2); fsi(0, 0, 0, 5030); b_off = rb("dr_on"); wf(sym["s_both_tap"], tb_)
+    check("app (build 102): Tap both set to the Drums job starts / stops the drums", b_on == 1 and b_off == 0, f"{b_on} {b_off}")
+    call("ui_home_button"); wr(sym["dr_on"], 0)
     midi((0xB0, 68, 127)); t1 = rb("tun_on"); m4, e4 = feed(); midi((0xB0, 68, 0)); t0 = rb("tun_on"); feed()
     check("app: MIDI: CC 68 tuner on (>= 64) / off", t1 == 1 and t0 == 0 and m4 == [] and e4 == ["ev tuner=1.000 midi"],
           f"{t1} {t0} {m4} {e4}")
@@ -2339,7 +2383,7 @@ if "command" in sym and "accept_upload" in sym:
     check("app (v63): 'version' = version.mk's VERSION and BUILD; vector words 10 / 13 hold them",
           re.fullmatch(r"ok version %s build %s model=\d" % (re.escape(vv), vb), vr) is not None
           and rd(40) == vmaj << 16 | vmin << 8 | vpat and rd(52) == int(vb), f"{vr!r} {rd(40):#x} {rd(52)}")
-    # (custom: Frank's 'crashtest' command is not in our build)
+    # (custom: JackMechem's 'crashtest' command is not in our build)
     # v64: screen mirroring: 'fbsum' = 30 FNV-1a checksums of the 8-line bands, 'fb 3 2' = bands 3..4 as base64 RGB565
     import base64
     FBA = 0x80000000
@@ -2526,7 +2570,7 @@ if "command" in sym and "accept_upload" in sym:
     call("ui_input", -9, 0, 0); q0 = ustr(); call("ui_input", 1, 0, 0); q1 = ustr(); call("ui_input", 1, 0, 0); q2 = ustr()
     call("ui_input", -1, 0, 0); call("ui_input", 0, 1, 0); q3 = ustr()
     call("ui_input", 2, 0, 0); q3b = ustr()                                   # custom: Tempo, Scenes Used come first
-    call("ui_input", 1, 0, 0); call("ui_input", 0, 1, 0); q4 = reply("chain")   # then Volume (build 92), then the Chain row: Free -> Fixed
+    call("ui_input", 8, 0, 0); call("ui_input", 0, 1, 0); q4 = reply("chain")   # then Volume (build 92), the preset's footswitch rows (7), then the Chain row: Free -> Fixed
     call("ui_input", 0, 0, 1); q5 = ustr()
     call("ui_input", 0, 1, 0); call("ui_block_button", 2, 0); q6 = ustr(); call("ui_input", 0, 0, 1)
     call("ui_sys_button"); q7 = ustr(); call("ui_sys_button")

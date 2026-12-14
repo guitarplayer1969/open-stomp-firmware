@@ -33,6 +33,8 @@ editor treats keys it does not know, so please read that column as a guess to be
 | Per-preset footswitch jobs | Preset page: Switches For (Global or This preset), Starts In, and the jobs for the left and right switches and their long presses | preset keys `pfs_on`, `pfs_mode`, `pfs_l`, `pfs_r`, `pfs_hl`, `pfs_hr` | rows on the preset settings page |
 | Long presses in Stomp mode | a job per side on a long press, and a Long Press Time of 0.5, 0.75, 1 or 1.5 s | settings keys `fs_hold_left`, `fs_hold_right`, `fs_press_time` | three rows in the footswitch group |
 | Delay: next subdivision | a footswitch job that steps the delay's Tap note | none (a new value of the job list) | the label in the job lists |
+| Subdivision range (build 105) | Delay: next subdivision steps only from a first to a last note (1/4, 1/8 dot, 1/8, 1/8 trip, 1/16) | settings keys `fs_sub_lo`, `fs_sub_hi` (0 to 4) | two rows in the footswitch group |
+| Jobs for the copies (build 105) | footswitch jobs 23 to 31: on / off for OD/FX 2 and 3, EQ 2 and 3, Mod 2 and 3, Delay 2 and 3, Reverb 2 (Free chain) | none (new values of the job lists: `fs_left`, `fs_right`, `fs_hold_*`, `fs_both_*`, `pfs_*`) | nine labels in the job lists |
 | Preset range | Next / previous preset stays within a first and last preset | settings keys `fs_pre_lo`, `fs_pre_hi` | two rows |
 | Scenes Used | Next / previous scene cycles over 1 to 4 scenes; the unused ones are dimmed on Home | preset key `scenes_used` | a row on the preset settings page |
 | Scene splash | a switch in Settings for the big scene number on a scene change | settings key `scene_splash` | one row |

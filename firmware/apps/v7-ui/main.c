@@ -1391,7 +1391,8 @@ static volatile float s_mix_gtr = 0;                       /* build 92: the Mixe
 /* Controls */
 static volatile float s_knob_rev = 0, s_accel = 1, s_hold = 2, s_list_load = 0, s_module = 0;
 /* Footswitches */
-static volatile float s_fs_l = 2 + NBLOCKS, s_fs_r = 2 + 6, s_wrap = 1, s_fs_lights = 1, s_boot_preset = 0;   /* Stomp: Tap, Delay */
+static volatile float s_fs_l = 2 + NBLOCKS, s_fs_r = 2 + 6, s_wrap = 1, s_fs_lights = 1, s_boot_preset = 0;
+static volatile float s_sub_lo = 0, s_sub_hi = 4;          /* build 105: the Delay: next subdivision job cycles these notes: first .. last (of the five) */   /* Stomp: Tap, Delay */
 /* v57: Settings > Footswitch lights (lights.h): the colour per mode (Presets, Scenes, Stomp, Looper: lab_fs_col), or
  * always yellow (as before); brightness; unlit: off or dim; the looper's by its state; the tuner's in colour */
 #define FS_COLOURS 5
@@ -1456,7 +1457,12 @@ LABELS(lab_fs_mode, "Presets", "Scenes", "Stomp", "Looper")
 LABELS(lab_loop_pos, "After the effects", "Before the effects")
 LABELS(lab_loop_via, "EQ + Mod buttons", "Footswitch cycle", "Both")
 LABELS(lab_loop_after, "Play", "Overdub")
-LABELS(lab_both, "Next mode", "Tuner", "Nothing")
+static const char *lab_fs(int i);
+static const char *lab_both(int i)                         /* Tap both / Hold both: the mode, the tuner, nothing (as before), then every footswitch job */
+{
+    static const char *const x[] = {"Next mode", "Tuner", "Nothing"};
+    return i < 3 ? x[i] : lab_fs(i - 3);
+}
 LABELS(lab_tun_hold, "0.5 s", "0.8 s", "1.2 s")
 LABELS(lab_list_rows, "Press opens the list", "Hold opens the list")
 LABELS(lab_ko_menu, "Icon and hold", "Icon on Home", "Hold on Home")
@@ -1511,7 +1517,11 @@ static const uint8_t low_bat_tab[] = {0, 5, 10, 20};
 #define FS_LOOP_A     (FS_SCENE_1 + SCENES)                 /* v45: looper record / play / overdub (hold: undo / redo) */
 #define FS_LOOP_B     (FS_LOOP_A + 1)                      /* looper stop / play (hold: clear) */
 #define FS_SUBDIV     (FS_LOOP_B + 1)                      /* custom: the delay's Tap note, the next one (1/4 .. 1/16, round) */
-#define FS_LAST       FS_SUBDIV
+#define FS_TUNER      (FS_SUBDIV + 1)                      /* custom: opens the tuner (any footswitch leaves it) */
+#define FS_DRUMS      (FS_TUNER + 1)                       /* custom: the drum machine, start / stop */
+#define FS_HOME       (FS_DRUMS + 1)                       /* custom: straight to Home */
+#define FS_X0         (FS_HOME + 1)                        /* build 105: the copies' on / off: OD/FX 2, 3, EQ 2, 3, Mod 2, 3, Delay 2, 3, Reverb 2 (x_on order) */
+#define FS_LAST       (FS_X0 + 8)
 static int sidx(volatile float *v);
 /* what footswitch side does now, by the mode (a job number as lab_fs's) */
 __attribute__((noipa)) static int fs_job(int side)          /* noipa: tests call it */
@@ -1523,8 +1533,23 @@ __attribute__((noipa)) static int fs_job(int side)          /* noipa: tests call
     return sidx(side ? &s_fs_r : &s_fs_l);
 }
 static const char *lab_fs(int i);
+static const char *const subdiv_nn[5] = {"Delay 1/4", "Delay 1/8 dot", "Delay 1/8", "Delay 1/8 trip", "Delay 1/16"};   /* (the bar's text: the next one) */
+static int sub_next(void)                                  /* build 105: the note the Delay: next subdivision job goes to (first .. last, then round) */
+{
+    int n = sidx(&delay_note) + 1, lo = sidx(&s_sub_lo), hi = sidx(&s_sub_hi);
+    return n < lo || n > hi ? lo : n;                      /* (a last below the first: stays on the first) */
+}
+static const char *fs_bar(int side)                        /* custom: the bar text of the jobs the UI doesn't know: the next subdivision, Tuner */
+{
+    int j = fs_job(side);
+    if (j >= FS_X0) return inst_nm[DSP_BLOCKS + j - FS_X0];   /* (build 105: a copy: its name on Home, e.g. Delay 2) */
+    if (j == FS_SUBDIV) return subdiv_nn[sub_next()];
+    if (j == FS_DRUMS) return dr_on ? "Drums stop" : "Drums start";
+    return j == FS_TUNER ? "Tuner" : j == FS_HOME ? "Home" : 0;
+}
 static const char *lab_fsh(int i) { return i <= 0 ? "Nothing" : lab_fs(i - 1); }   /* (long press: 0 none, n job n - 1) */
 LABELS(lab_fs_pt, "0.5 s", "0.75 s", "1 s", "1.5 s")
+static const char *lab_sub(int i) { return subdiv_nn[i % 5] + 6; }   /* build 105: "1/4", "1/8 dot" .. (subdiv_nn without "Delay ") */
 LABELS(lab_fs_scope, "Global", "This preset")
 LABELS(lab_fs_start, "Presets", "Scenes", "Stomp", "Looper", "Keep current mode")
 static const char *lab_fs(int i)                           /* 0 / 1 presets, 2 + b: block b on / off */
@@ -1538,7 +1563,8 @@ static const char *lab_fs(int i)                           /* 0 / 1 presets, 2 +
     if (i >= FS_SCENE_1 && i < FS_SCENE_1 + SCENES) { fmt_u(put(t, "Scene "), (uint32_t)(i - FS_SCENE_1 + 1))[0] = 0; return t; }
     if (i == FS_LOOP_A) return "Looper: rec / play / dub";
     if (i == FS_LOOP_B) return "Looper: stop / play";
-    if (i == FS_SUBDIV) return "Delay: next subdivision";
+    if (i >= FS_X0) { put(put(t, inst_nm[DSP_BLOCKS + i - FS_X0]), " on/off"); return t; }   /* build 105: a copy (Delay 2 on/off) */
+    if (i >= FS_SUBDIV) { static const char *const x[] = {"Delay: next subdivision", "Tuner", "Drums: start / stop", "Home page"}; return x[i - FS_SUBDIV]; }
     if (i < 2 || i > 2 + (int)NBLOCKS) return "?";
     put(put(t, blocks[i - 2].name), " on/off");
     return t;
@@ -1628,24 +1654,23 @@ static const struct ui_param g_buttons[] = {
     {"Reset the buttons", 0, 0, 0, 0, UI_ACTION, 0, act_bind_reset},
 };
 static const struct ui_param g_footswitch[] = {
-    {"Preset: Switches For", &pfs_on, 0, 1, 1, UI_LIST, 0, lab_fs_scope},   /* custom: Global, or this preset's own jobs (rows below) */
-    {"Preset: Starts In", &pfs_mode, 0, 4, 1, UI_LIST, 0, lab_fs_start},
-    {"Preset: Tempo", &ptempo_on, 0, 1, 1, UI_LIST, 0, lab_fs_scope},
     {"Mode", &s_fs_mode, 0, 3, 1, UI_LIST, 0, lab_fs_mode},
-    {"Tap both", &s_both_tap, 0, 2, 1, UI_LIST, 0, lab_both},
-    {"Hold both", &s_both_hold, 0, 2, 1, UI_LIST, 0, lab_both},
+    {"Tap both", &s_both_tap, 0, FS_LAST + 3, 1, UI_LIST, 0, lab_both},
+    {"Hold both", &s_both_hold, 0, FS_LAST + 3, 1, UI_LIST, 0, lab_both},
     {"Hold time", &s_tun_hold, 0, 2, 1, UI_LIST, 0, lab_tun_hold},
     {"Cycle: Presets", &s_cyc_pre, 0, 1, 1, UI_ONOFF, 0, 0},
     {"Cycle: Scenes", &s_cyc_scn, 0, 1, 1, UI_ONOFF, 0, 0},
     {"Cycle: Stomp", &s_cyc_stomp, 0, 1, 1, UI_ONOFF, 0, 0},
     {"Looper", &s_loop_via, 0, 2, 1, UI_LIST, 0, lab_loop_via},   /* v46b */
     {"After a preset: Scenes", &s_jump_scn, 0, 1, 1, UI_ONOFF, 0, 0},
-    {"Stomp: left", &s_fs_l, 0, FS_LAST, 1, UI_LIST, 0, lab_fs},
-    {"Stomp: right", &s_fs_r, 0, FS_LAST, 1, UI_LIST, 0, lab_fs},
-    {"Long press: left", &s_fs_hl, 0, FS_LAST + 1, 1, UI_LIST, 0, lab_fsh},
-    {"Long press: right", &s_fs_hr, 0, FS_LAST + 1, 1, UI_LIST, 0, lab_fsh},
+    {"Stomp: left", &s_fs_l, 0, FS_LAST, 1, UI_LIST, 2, lab_fs},   /* (2: dimmed while the preset has its own, ui_locked) */
+    {"Stomp: right", &s_fs_r, 0, FS_LAST, 1, UI_LIST, 2, lab_fs},
+    {"Long press: left", &s_fs_hl, 0, FS_LAST + 1, 1, UI_LIST, 2, lab_fsh},
+    {"Long press: right", &s_fs_hr, 0, FS_LAST + 1, 1, UI_LIST, 2, lab_fsh},
     {"Long Press Time", &s_fs_pt, 0, 3, 1, UI_LIST, 0, lab_fs_pt},
-    {"Wrap around", &s_wrap, 0, 1, 1, UI_ONOFF, 0, 0},
+    {"Subdivision Cycle: Start", &s_sub_lo, 0, 4, 1, UI_LIST, 0, lab_sub},   /* build 105: the Delay: next subdivision job's notes (build 106: renamed, moved up) */
+    {"Subdivision Cycle: End", &s_sub_hi, 0, 4, 1, UI_LIST, 0, lab_sub},
+    {"Presets: Wraparound", &s_wrap, 0, 1, 1, UI_ONOFF, 0, 0},   /* (build 106: was Wrap around, above the Subdivision rows; it only affects the preset footswitches) */
     {"Presets: First", &s_pre_lo, 1, PRESET_COUNT, 1, UI_LIST, 0, lab_num},
     {"Presets: Last", &s_pre_hi, 1, PRESET_COUNT, 1, UI_LIST, 0, lab_num},
     {"At power-on", &s_boot_preset, 0, 2, 1, UI_LIST, 0, lab_boot},
@@ -1791,6 +1816,13 @@ static const struct ui_param g_preset[] = {
     {"Tempo", &ptempo_bpm, 39, 240, 1, UI_BPM, 0, 0},                 /* b93: the song tempo, saved with the preset (Not set at the bottom) */
     {"Scenes Used", &preset_scn, 1, 4, 1, UI_LIST, 0, lab_num},   /* b83 */
     {"Volume", &p_vol, -24, 12, 0.5f, UI_DBH, 0, 0},       /* build 92 (#19): the Mixer's This preset */
+    {"Tempo For", &ptempo_on, 0, 1, 1, UI_LIST, 0, lab_fs_scope},
+    {"Switches For", &pfs_on, 0, 1, 1, UI_LIST, 0, lab_fs_scope},   /* custom: Global, or this preset's own jobs (rows below; the Footswitch page's dim) */
+    {"Starts In", &pfs_mode, 0, 4, 1, UI_LIST, 0, lab_fs_start},
+    {"Stomp: left", &s_fs_l, 0, FS_LAST, 1, UI_LIST, 3, lab_fs},   /* (3: dimmed while the preset uses the global ones) */
+    {"Stomp: right", &s_fs_r, 0, FS_LAST, 1, UI_LIST, 3, lab_fs},
+    {"Long press: left", &s_fs_hl, 0, FS_LAST + 1, 1, UI_LIST, 3, lab_fsh},
+    {"Long press: right", &s_fs_hr, 0, FS_LAST + 1, 1, UI_LIST, 3, lab_fsh},
     {"Chain", 0, 0, 0, 0, UI_ACTION, 0, act_chain},
     {"Clear the chain", 0, 0, 0, 0, UI_ACTION, 0, act_chain_clear},
     {"Save / rename", 0, 0, 0, 0, UI_ACTION, 0, act_pp_save},
@@ -1838,9 +1870,9 @@ static const struct { const char *key; volatile float *v; float lo, hi; } skeys[
     {"knob_rev", &s_knob_rev, 0, 1}, {"accel", &s_accel, 0, 2}, {"hold_move", &s_hold, 0, 4},
     {"list_load", &s_list_load, 0, 1}, {"module_btn", &s_module, 0, 1},
     {"fs_left", &s_fs_l, 0, FS_LAST}, {"fs_right", &s_fs_r, 0, FS_LAST},   /* (v43: Stomp mode's jobs; names kept: Manager) */
-    {"fs_mode", &s_fs_mode, 0, 3}, {"fs_both_tap", &s_both_tap, 0, 2}, {"fs_both_hold", &s_both_hold, 0, 2},
+    {"fs_mode", &s_fs_mode, 0, 3}, {"fs_both_tap", &s_both_tap, 0, FS_LAST + 3}, {"fs_both_hold", &s_both_hold, 0, FS_LAST + 3},
     {"fs_hold_time", &s_tun_hold, 0, 2}, {"fs_hold_left", &s_fs_hl, 0, FS_LAST + 1}, {"fs_hold_right", &s_fs_hr, 0, FS_LAST + 1},
-    {"fs_press_time", &s_fs_pt, 0, 3}, {"knob_menu", &s_ko_menu, 0, 2}, {"knob_fs", &s_ko_fs, 0, 2},   /* (v62) */
+    {"fs_press_time", &s_fs_pt, 0, 3}, {"fs_sub_lo", &s_sub_lo, 0, 4}, {"fs_sub_hi", &s_sub_hi, 0, 4}, {"knob_menu", &s_ko_menu, 0, 2}, {"knob_fs", &s_ko_fs, 0, 2},   /* (v62) */
     {"fs_cyc_presets", &s_cyc_pre, 0, 1}, {"fs_cyc_scenes", &s_cyc_scn, 0, 1}, {"fs_cyc_stomp", &s_cyc_stomp, 0, 1},
     {"loop_via", &s_loop_via, 0, 2}, {"loop_pos", &s_loop_pos, 0, 1}, {"loop_after", &s_loop_after, 0, 1},
     {"loop_level", &s_loop_level, -12, 6},
@@ -1962,7 +1994,7 @@ static int sidx(volatile float *v) { return (int)(*v + 0.5f); }
  * without its own loads (and are what Settings saves). ptempo_on: loading the preset sets the tempo to ptempo_bpm
  * (taps then update it; Save stores it); off: the tempo carries over from preset to preset, as before. */
 static float fs_g[4];
-static int fs_own;
+int fs_own;                                                /* (the preset has its own jobs: ui.c dims the Footswitch / Preset rows by it) */
 static volatile float *const fs_live[4] = {&s_fs_l, &s_fs_r, &s_fs_hl, &s_fs_hr};
 static volatile float *const fs_pre[4] = {&pfs_l, &pfs_r, &pfs_hl, &pfs_hr};
 static void fs_swap(void) { for (int i = 0; i < 4; i++) { float t = *fs_live[i]; *fs_live[i] = fs_g[i]; fs_g[i] = t; } }
@@ -2066,7 +2098,7 @@ __attribute__((noipa)) static void prefs_apply(void)       /* every main-loop pa
                          (uint8_t)(tiny ? UI_KO_ON | (sidx(&s_ko_menu) != 2 ? UI_KO_ICON : 0) | (sidx(&s_ko_menu) != 1 ? UI_KO_HOLD : 0)
                                         : 0),    /* v62: knob only */
                          (uint8_t)(tap_beat && (main_ms - tap_last) % tap_beat < (tap_beat > 400u ? 100u : tap_beat / 4u)),   /* the beat */
-                         (uint8_t)preset_scn};
+                         (uint8_t)preset_scn, {fs_bar(0), fs_bar(1)}};
     ui_set_prefs(&p);
     static float t_in = 0, t_rec = 0, t_note = -1;
     if (delay_note != t_note) {                            /* a new Tap note while a tempo is tapped: the delay follows it at once */
@@ -2286,6 +2318,17 @@ static void ctl_block(int b, int on, int src)              /* block b on (1), of
     if (k >= 0) ctl_src_k[k] = (uint8_t)src;
     ui_message(blocks[b].name, v > 0.5f ? " on" : " off");
 }
+static void ctl_copy(int i, int src)                       /* build 105: the extra copy i (x_on order) on / off, if it is in the chain */
+{
+    int b = DSP_BLOCKS + i;
+    if (i < 0 || i >= DSP_NX) return;
+    if (!inst_in(b)) { ui_message(inst_nm[b], ": not in chain"); return; }
+    float v = x_on[i] > 0.5f ? 0.0f : 1.0f;
+    x_on[i] = v;
+    int k = ctl_key_of(&x_on[i]);
+    if (k >= 0) ctl_src_k[k] = (uint8_t)src;
+    ui_message(inst_nm[b], v > 0.5f ? " on" : " off");
+}
 static void ctl_tap(uint32_t ms, int src)                  /* a tap (tap tempo: the delay follows) */
 {
     tap_tempo(ms);
@@ -2333,6 +2376,8 @@ static void ctl_tuner(int on, int src)                     /* 1 / 0, -1 toggles 
 #define MIDI_CC_LOOP   60                                  /* v45: 60 rec / play / dub, 61 stop / play, 62 undo, 63 clear */
 #define MIDI_CC_TAP    64
 #define MIDI_CC_TUNER  68
+#define MIDI_CC_DRUMS  75                                  /* custom: 64 and up starts the drums, below stops them */
+#define MIDI_CC_HOME   76                                  /* custom: 64 and up: straight to Home */
 #define MIDI_CC_SCENE  69                                  /* value 0..3: scene 1..4 (as Helix's snapshots) */
 #define MIDI_CC_PREV   71
 #define MIDI_CC_NEXT   72
@@ -2454,6 +2499,8 @@ __attribute__((noipa)) static void midi_in(const uint8_t *p, uint32_t us)   /* o
     else if (d1 == MIDI_CC_TAP) { if (d2 >= 64) ctl_tap(main_ms, SRC_MIDI); }
     else if (d1 >= MIDI_CC_LOOP && d1 < MIDI_CC_LOOP + 4) { if (d2 >= 64) loop_do(LOOP_A + (d1 - MIDI_CC_LOOP)); }
     else if (d1 == MIDI_CC_TUNER) ctl_tuner(d2 >= 64, SRC_MIDI);
+    else if (d1 == MIDI_CC_DRUMS) drums_set(d2 >= 64, 1);
+    else if (d1 == MIDI_CC_HOME) { if (d2 >= 64) ui_home_button(); }
     else if (d1 == MIDI_CC_SCENE) { if (d2 < SCENES) ctl_scene(d2, SRC_MIDI); }
     else if ((d1 == MIDI_CC_PREV || d1 == MIDI_CC_NEXT) && d2 >= 64) ctl_preset_step(d1 == MIDI_CC_NEXT ? 1 : -1, SRC_MIDI);
 }
@@ -3103,7 +3150,7 @@ __attribute__((noinline)) static void command(const char *c)
         o = buf; *o = 0;
         goto done;
     }
-    /* (custom: Frank's 'crashtest' developer command is left out of our build: its bytes were needed in the effect-module area) */
+    /* (custom: JackMechem's 'crashtest' developer command is left out of our build: its bytes were needed in the effect-module area) */
     if (word(c, "version")) {                             /* v63: ok version <MAJOR.MINOR.PATCH> build <n> model=<n> */
         o = put(o, "ok version " FW_VERSION " build "); o = fmt_u(o, FW_BUILD);
         o = put(o, " model="); o = fmt_u(o, (uint32_t)hw_model);
@@ -3544,11 +3591,13 @@ static void loop_hold(int a)                               /* a looper footswitc
 }
 static void fs_run(int a, int side)
 {
+    if (a == FS_TUNER) { tuner_set(1); return; }
+    if (a == FS_DRUMS) { drums_set(!dr_on, 1); return; }
+    if (a == FS_HOME) { ui_home_button(); return; }
     if (a == FS_SUBDIV) {                                  /* the Tap note: the delay follows it at once (the main loop) */
-        static const char *const nn[5] = {"1/4", "1/8 dot", "1/8", "1/8 trip", "1/16"};
-        int n = (sidx(&delay_note) + 1) % 5;
+        int n = sub_next();
         delay_note = (float)n;
-        ui_message("Delay: ", nn[n]);
+        ui_message(subdiv_nn[n], "");
         return;
     }
     if (a < 2) { ctl_preset_step(a ? 1 : -1, SRC_PEDAL); return; }
@@ -3561,6 +3610,7 @@ static void fs_run(int a, int side)
         fs_lhold = side; fs_lhold_at = fs_at ? fs_at : main_ms;
         return;
     }
+    if (a >= FS_X0) { ctl_copy(a - FS_X0, SRC_PEDAL); return; }
     ctl_block(a - 2, -1, SRC_PEDAL);
 }
 __attribute__((noipa)) static void fs_action(int side)     /* noipa: tests call it */
@@ -3701,6 +3751,7 @@ static void fs_both_do(volatile float *what)              /* v43c: both tapped /
     int a = sidx(what);
     if (a == 0) fs_mode_next();
     else if (a == 1) tuner_set(1);
+    else if (a > 2) fs_run(a - 3, 0);                      /* custom: any footswitch job */
 }
 /* The footswitches, every 10 ms: fl / fr presses since the last call (at at_l / at_r), held = which are down now
  * (bit 0 left, bit 1 right), and rem_fs (USB). */
@@ -3764,6 +3815,7 @@ __attribute__((noipa)) static int fs_lit(int side, int blinking)   /* the footsw
     int a = fs_job(side);
     if (a >= 2 && a - 2 < (int)NBLOCKS && blocks[a - 2].on)                       /* the block's state (v59: unlit */
         return inst_in(a - 2) && *blocks[a - 2].on > 0.5f;                       /* out of a free chain) */
+    if (a >= FS_X0) return inst_in(DSP_BLOCKS + a - FS_X0) && x_on[a - FS_X0] > 0.5f;   /* build 105: a copy: lit when in the chain and on */
     if (a == 2 + (int)NBLOCKS && tap_beat) return (main_ms - tap_last) % tap_beat < 90u;   /* tap: flashes the beat */
     if (a >= FS_SCENE_1 && a < FS_SCENE_1 + SCENES) return a - FS_SCENE_1 == scene_cur;    /* a scene: lit when in it */
     if (a == FS_LOOP_A) return LP.state == LOOP_REC ? (int)(main_ms / 125u & 1u) : LP.state == LOOP_DUB;   /* rec: flashing */

@@ -117,7 +117,7 @@ static void pp_end(void);
 #define MICON() (MG && KO(UI_KO_ICON))           /* Home shows the menu icon */
 static int NG, sgrp = -1, ssel, stop, sedit;   /* sgrp -1: the group list; stop: the first row shown */
 static int (*INFO)(int i, char *label, char *value);
-static struct ui_prefs PF = {0, 0, 1, 1, 0, 30, 1, 1, 0, 0, 1, {0, 1}, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+static struct ui_prefs PF = {0, 0, 1, 1, 0, 30, 1, 1, 0, 0, 1, {0, 1}, 0, 0, 0, 0, 0, 0, 0, 0, 0, {0, 0}};
 static void (*scene_go)(int c);
 static struct ui_looper LPU;                               /* v45 */
 static struct ui_drums DRU;                                /* v51 */
@@ -557,10 +557,7 @@ static void draw_status(void)
         for (int k = 0; k < 3; k++) lcd_fill(8, 4 + k * 5, 12, 2, sm == 2 ? BG : TEXT);
         x0 = 32;
     }
-    int home_n = !(page >= 0 || (mode && mode != MODE_MOVE));                  /* b85: Home: just the preset number: bigger, brighter, bolder */
-    int x;
-    if (home_n) x = x0 - 22;                                /* b86: Home: the number is in front of the name; the meter starts here */
-    else x = text(x0, 1, left, DIM, BG, F_SMALL);
+    int x = text(x0, 1, left, DIM, BG, F_SMALL);           /* custom: the preset number stays in the top left (on Home too), so the name has the whole line */
     if (edited && PF.edited_word) x = text(x + 8, 1, "Edited", ACCENT, BG, F_SMALL);
     else if (edited && (page >= 0 || mode)) x = text(x + 1, 1, "*", ACCENT, BG, F_SMALL);   /* v60g (Home: by the big name) */
     int xr = 312;
@@ -646,6 +643,7 @@ static int fs_text(int s, char *num, char *name, int *on)
         if (a >= UI_FS_SCENE_1(NB)) { *on = to == cur; return 2; }
         return 0;
     }
+    if (PF.fs_txt[s]) { put(name, PF.fs_txt[s]); return 0; }   /* (custom: a job main.c names) */
     if (a >= 2) {
         int b = a - 2;
         if (b >= NB) return -1;                            /* (a job this UI doesn't know) */
@@ -823,10 +821,11 @@ static void draw_pname(void)
     int cur = P ? P->current() : -1;
     const char *nm = cur >= 0 ? P->name(cur) : 0;
     int star = nm && P->edited() && !PF.edited_word;     /* v60g: edited: a "*" after the name */
+    int rs = nm && !PF.edited_word;                        /* custom: its room is always kept, so the name does not change size when a footswitch edits the preset */
     if (!nm) nm = "No preset";
     char vl[16];
     pvol_label(vl);
-    int w = LCD_W - 24 - (PG ? GEAR_S + 8 : 0) - (star ? lcd_text_width("*", F_HUGE) + 2 : 0) - (*vl ? lcd_text_width(vl, F_SMALL) + 8 : 0), tw;
+    int w = LCD_W - 24 - (PG ? GEAR_S + 8 : 0) - (rs ? lcd_text_width("*", F_HUGE) + 2 : 0) - (*vl ? lcd_text_width(vl, F_SMALL) + 8 : 0), tw;
     char t[36];
     int gx = LCD_W - 12 - GEAR_S;                          /* v59: the gear, right of the name (left of the scenes) */
     if (PF.scene) {                                        /* v42: the scenes, 1..4, the one in use filled */
@@ -848,15 +847,11 @@ static void draw_pname(void)
             text(x0 + c * 17 + (14 - lcd_text_width(d, tf)) / 2, y0 + (20 - tf->height) / 2, d, in ? BG : off ? TRACK : DIM, bg, tf);
         }
     }
-    char num[4] = {0};                                     /* b86: the preset number, in front of the name on the same line */
-    if (cur >= 0) two(num, cur + 1);
     const struct lcd_font *f = PF.name_size == 2 ? F_TITLE : PF.name_size == 1 ? F_BIG : F_HUGE;
-    #define NUMW(ff) (cur >= 0 ? lcd_text_width(num, ff) + (ff)->height / 3 : 0)
-    if (f == F_HUGE && NUMW(f) + lcd_text_width(nm, f) > w) f = F_BIG;   /* too long: smaller sizes, then cut */
-    if (f == F_BIG && NUMW(f) + lcd_text_width(nm, f) > w) f = F_TITLE;
+    if (f == F_HUGE && lcd_text_width(nm, f) > w) f = F_BIG;   /* too long: smaller sizes, then cut */
+    if (f == F_BIG && lcd_text_width(nm, f) > w) f = F_TITLE;
     int y = NAME_Y + (NAME_H - f->height) / 2;
     int nx = 12;                                           /* (v62c: the menu icon is in the status bar) */
-    if (cur >= 0) nx = text(nx, y, num, DIM, BG, f) + f->height / 3;
     fit(t, nm, f, w - (nx - 12));
     tw = text(nx, y, t, cur >= 0 ? TEXT : OFF, BG, f) - nx;
     int ex = nx + tw;
@@ -1210,8 +1205,7 @@ static void draw_tile(int b)
     char tu[16];                                            /* (all capitals, like the pedal's own buttons) */
     { const char *src = B[b].abbr ? B[b].abbr : B[b].name; int k = 0; for (; src[k] && k < 15; k++) tu[k] = src[k] >= 'a' && src[k] <= 'z' ? (char)(src[k] - 32) : src[k]; tu[k] = 0; }
     const char *tn = tu;
-    const struct lcd_font *nf = F_TITLE;
-    if (lcd_text_width(tn, nf) > tw - 14) nf = F_BODY;
+    const struct lcd_font *nf = F_BODY;                    /* custom: one size for every tile (the biggest that fits made three-letter labels huge and the rest small) */
     fit(nm, tn, nf, tw - 14);
     char i2[36];
     if (d == 2) tile_info2(b, i2, tw); else *i2 = 0;
@@ -1424,6 +1418,12 @@ static void row_meter(int r)
     int y = row_y0() + vis * ROW_H;
     meter(RM_X, y + 16, RM_W, 3, 0, m, sel == r ? SEL : BG, 0);
     h_mrow[r & 31] = mtr_hash(H0, m, RM_W) | 1u;
+}
+extern int fs_own;                                         /* custom: readonly 2 / 3 rows dim by the preset's footswitch scope (main.c) */
+__attribute__((noinline)) static int locked(const struct ui_param *p)               /* the row can't be edited now: 1 always, 2 with the preset's own jobs, 3 without */
+{
+    int r = p->readonly;
+    return r < 2 ? r : (r & 1) != fs_own;
 }
 static void draw_prow(int r)                               /* a control row (r: page row, >= 1 with on/off) */
 {
@@ -1721,7 +1721,7 @@ static const struct ui_param *pick_row_held(void)
         int pi = row_param(page, sel);
         if (pi >= 0 && pi < NP(page)) p = &PRM(page)[pi];
     }
-    return p && p->fmt == UI_LIST && !p->readonly ? p : 0;
+    return p && p->fmt == UI_LIST && !(p->readonly == 1) ? p : 0;
 }
 
 /* ---- Settings: the group list, a group's page, the Info page ----------------------------------------- */
@@ -1777,7 +1777,7 @@ static void set_row(int r)
     char buf[36];
     if (p->fmt == UI_ACTION) put(buf, p->label ? p->label(0) : "");
     else fmt_value(buf, p, *p->v);
-    text(16, y + 4, p->name, p->readonly ? DIM : TEXT, bg, F_BODY);
+    text(16, y + 4, p->name, locked(p) ? DIM : TEXT, bg, F_BODY);
     int on = p->fmt == UI_ONOFF && *p->v > 0.5f;
     if (p->fmt == UI_LIST) {
         char t[36];
@@ -2177,7 +2177,7 @@ static void settings_input(int turn, int press, int back)
         return;
     }
     const struct ui_param *p = s_param(ssel);
-    if (p->readonly) return;
+    if (locked(p)) return;
     if (p->fmt == UI_ACTION) run_action(p);
     else if (p->fmt == UI_ONOFF) *p->v = *p->v > 0.5f ? 0.0f : 1.0f;
     else if (p->fmt == UI_LIST && !PF.list_hold) pick_open(p, MODE_SETTINGS);   /* v43: a press opens the list */

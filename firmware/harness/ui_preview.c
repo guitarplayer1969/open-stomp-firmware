@@ -194,7 +194,7 @@ static uint8_t pko;                                        /* v62: knob only (th
 static void prefs(void)
 {
     struct ui_prefs p = {(uint8_t)nsize, (uint8_t)tiles, fsbar > 0.5f, sdsp > 0.5f, (uint8_t)sbat, 30, 1, 1, 0, 0, wrap > 0.5f,
-                         {(uint8_t)fsl, (uint8_t)fsr}, 120, (uint8_t)pscene, (uint8_t)pmode, 0, ptag, 0, pko};
+                         {(uint8_t)fsl, (uint8_t)fsr}, 120, (uint8_t)pscene, (uint8_t)pmode, 0, ptag, 0, pko, 0, 0, 0, {0, 0}};
     ui_set_prefs(&p);
 }
 
@@ -265,6 +265,7 @@ static const struct ui_param krows[] = {{"Settings", 0, 0, 0, 0, UI_ACTION, 0, k
     {"Global EQ", 0, 0, 0, 0, UI_ACTION, 0, kr}, {"Tuner", 0, 0, 0, 0, UI_ACTION, 0, kr},
     {"Looper", 0, 0, 0, 0, UI_ACTION, 0, kr}, {"Drums", 0, 0, 0, 0, UI_ACTION, 0, kr}};
 static const struct ui_group kmenu[] = {{"Menu", krows, 5, 0}};
+int fs_own;                                                /* (the preview: no preset footswitch scope) */
 int main(int argc, char **argv)
 {
     const char *dir = argc > 1 ? argv[1] : ".";

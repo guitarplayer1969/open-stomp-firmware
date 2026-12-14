@@ -88,7 +88,7 @@ $(OUT)/dsp/looper.o: dsp/looper.c dsp/looper.h
 	$(CC) $(CFLAGS) -c $< -o $@
 $(OUT)/dsp/drums.o: dsp/drums.c dsp/drums.h
 	@mkdir -p $(OUT)/dsp
-	$(CC) $(CFLAGS) -O3 -c $< -o $@
+	$(CC) $(CFLAGS) -c $< -o $@   # custom (build 101): -Os (was -O3): 870 bytes of the module-code area back
 $(OUT)/dsp/tuner.o: dsp/tuner.cpp dsp/tuner.h
 	@mkdir -p $(OUT)/dsp
 	$(CXX) $(CXXFLAGS) -c $< -o $@

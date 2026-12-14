@@ -165,6 +165,7 @@ struct ui_prefs {
     uint8_t knob_only;        /* v62 (the Tiny Stomp: no HOME / SYS / SAVE): UI_KO_* bits (0: the buttons, as before) */
     uint8_t beat;             /* 1 for the first ~100 ms of each beat of the tapped tempo: a Tap footswitch's dot lights */
     uint8_t scn_n;            /* b84: the scenes in use, 1..4 (0: all four): next / previous scene wraps within them */
+    const char *fs_txt[2];    /* custom: the bar text of a footswitch job this UI doesn't know (Delay: next subdivision, Tuner); 0: none */
 };
 #define UI_KO_ON    1         /* holding the knob is Back (Name page: Store / Delete letter / Back); hints say so */
 #define UI_KO_ICON  2         /* Home: the menu icon (left of the gear) */
