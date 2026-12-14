@@ -56,13 +56,6 @@ scene switch, so the splash shows the right times.
   changes are made in place rather than as separate patches, so taking a single feature would mean separating it
   from the rest. If a feature interests you, we can cut it into a small pull request of its own, with its test.
 
-## Also in this branch (not firmware features)
-
-`firmware/sdk/mh/` holds the effects Michael wrote for the effect SDK (drives, delays, reverbs and HX One style
-effects). They are separate `.osfx` modules, written from scratch, with `author("Michael H.")` and ids starting `mh.`.
-They are not part of the firmware image. The project's `open-stomp-effects` repository already has a similar library;
-where an effect is lighter or better there, the project's is the better choice, and we may drop ours.
-
 ## Open questions we would like to talk about when there is time
 
 - Cab IR length (`IR_MAX`, `firmware/dsp/ir_conv.h`): with a 4096-sample IR the DSP load sits near 78 to 82% on the pedal.

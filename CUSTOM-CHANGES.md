@@ -86,7 +86,7 @@ would need, is in [docs/ALL-CHANGES.md](docs/ALL-CHANGES.md).
   meter and the status line's lv= stay.
 
 ## Not included
-Block output levels, Freeze, pitch effects, and our drives and effects as built-in blocks (they are separate .osfx modules).
+Block output levels.
 
 ## Checked
 The desktop checks and emulator suites pass (run_all). fxdsp_check and modfx_check need qemu-system-arm, not available on the

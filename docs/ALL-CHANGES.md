@@ -26,8 +26,8 @@ all of it, part of it, or none of it.
 
 | Line | Builds | Based on | What it is |
 |---|---|---|---|
-| 1 | 87 to 95 | Open Stomp 1.0.1 (build 72) | Branch `custom-drives-cloud-delays`: our drives, delays and reverbs built into the firmware, plus the footswitch, scene, tempo and Home changes |
-| 2 | 83 | 1.1.0-beta.1 (build 82) | Branch `custom-qol-on-beta1`: the footswitch, scene, tempo and Home changes without our effects built in; our effects as separate modules (see "Effects") |
+| 1 | 87 to 95 | Open Stomp 1.0.1 (build 72) | Branch `custom-drives-cloud-delays`: the first set of the footswitch, scene, tempo and Home changes |
+| 2 | 83 | 1.1.0-beta.1 (build 82) | Branch `custom-qol-on-beta1`: the same changes on 1.1.0-beta.1 |
 | 3 | 94 to 98 | 1.1.0 (build 92) | The same on the stable 1.1.0; build 95 adds the per-scene level, builds 96 to 98 are tempo fixes |
 | 4 | 100 to 107 | 1.1.1 (build 95) | Branch `custom-build-100` (this one) |
 
@@ -95,7 +95,7 @@ Next mode, Tuner and Nothing; a Looper action there acts as if the left footswit
 - Two new fixed CCs (build 102): **75** starts the drums at 64 and up and stops them below; **76** goes straight to Home
   at 64 and up. Both are free in this firmware and in the stock SORAN map.
 - No other change. Every new key can be a target in the assignable MIDI CC map except `cab_len`, `pfs_*` and `ptempo_*`
-  (line 1 builds).
+ .
 
 ## 3. Tempo and scenes
 
@@ -120,36 +120,7 @@ Next mode, Tuner and Nothing; a Looper action there acts as if the left footswit
 - Unused scenes are dimmed and the active scene is a larger yellow box.
 - **Overload shed order:** Gate, EQ and Mod together first, then Reverb, then Delay, then OD/FX. The Amp and Cab are never shed.
 
-## 5. Effects (separate modules, not part of the firmware image)
-
-`firmware/sdk/mh/` holds the effects Michael wrote with the effect SDK. They are `.osfx` modules with ids that start with
-`mh.` and the author "Michael H.". The project's own `open-stomp-effects` library already has a similar set; where an effect
-there is lighter or better, it is the better choice and ours can be dropped.
-
-- **Drives and preamps (13):** DS1, TS9, BD2, Klone, Ratt2, Muff, Boost, Timmy, Studio Pre, Bass DI, Acoustic Pre, JFET Boost,
-  Ross Comp.
-- **Delays (5):** Analog (with Modulation and Smear), Digital with Smear, Reverse with Smear, Vintage digital, Ice (the repeats
-  are pitch-shifted and the shift stacks).
-- **Reverbs (6):** Cloud, and Hall, Plate, Room, Shimmer and Spring with low-cut and high-cut.
-- **HX One style favourites:** 13 drives (808 Push, Ampeg Scrambler, EP Boost, Industrial Fuzz, Klon, KoT Red, KoT Yellow,
-  KWB, Nobels ODR-1, Obsidian 7000, Plumes, Rat, TS808 WT), 3 compressors (Dlx Comp Subtle, LA Studio Comp, Red Squeeze), 2
-  delays (Dual Delay, Vintage Dig 18D), 2 modulation (Chorus L6 ST, Trem ST), 2 reverbs (Glitz Cloud, Plate Basic) and 5
-  pitch effects (Dual Pitch POG, Pitch Up Subtle, Poly Pitch Up, Poly Whammy, Poly Whammy 5).
-- **Pitch effects are on hold.** They use the current `os::Shifter`, whose splices waver at about 24 Hz an octave down and
-  about 47 Hz an octave up. We are waiting for the engine work in the maintainer's own pitch issues before doing more.
-
-The first versions of the drives, delays and reverbs (line 1, builds 87 to 95) were built into the firmware: the Drive block
-became DRV/COMP with 23 types, Delay got types 5 and 6 and Reverb type 5. When the project added installable modules
-(1.1.0-beta.1) they were rebuilt as modules and the built-in types were dropped; nothing built in remains in line 2 to 4.
-
-## 6. Things in line 1 that did not come across
-
-Not in builds 100 to 107: block output levels, Reverb Freeze (a momentary footswitch
-action and MIDI target, builds 93 to 95), the Cab Length row (the project has its own in 1.1.0), our output meter with a CLIP
-flash, the drive, delay and reverb types built into the firmware, and the browser-simulator notes. They are on the
-`custom-drives-cloud-delays` branch if they are wanted.
-
-## 7. What was taken out so it fits
+## 5. What was taken out so it fits
 
 The effect-module area needs 48 KB of the processor's fast code memory and our changes use most of the rest. To fit:
 
@@ -163,7 +134,7 @@ Space left in the module-code area, measured on our build machine with the symbo
 704 bytes in builds 105 to 107 (960 before the copy actions, so they cost 256). Stock 1.1.1 measures 2,496 spare there.
 On the maintainer's compiler the numbers may differ; our estimate is about 576, and it is only an estimate.
 
-## 8. What the Manager would need
+## 6. What the Manager would need
 
 Taken from the code against stock 1.1.1 (`firmware/apps/v7-ui/main.c`). The Manager's `fwParams.ts` was not read, so
 how it treats an unknown key is a guess to be checked.
@@ -190,8 +161,8 @@ and nine copy actions (23 to 31).
 **No Manager change** for the Home screen changes, the splash, the overload order, the preset-number placement and MIDI CCs
 75 and 76 (unless the Manager lists the fixed CCs).
 
-## 9. Open items
+## 7. Open items
 
 - Whether the thin level meter should be thicker is undecided.
 - The scene boxes on Home show when an action is at or above Previous scene, which now includes the new actions. Not changed.
-- Later ideas, not started: tremolo tempo sync, converting MIDI drum files into the built-in patterns, polyphonic pitch effects.
+- Later ideas, not started: tremolo tempo sync, converting MIDI drum files into the built-in patterns.
